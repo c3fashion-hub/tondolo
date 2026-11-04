@@ -1,4 +1,4 @@
--- Money rules: conversion, rate locking, statement amounts, the free limit, budgets and the wedding date.
+-- Money rules: conversion, rate locking, statement amounts, no limit on payments, budgets and the wedding date.
 -- Runs in one transaction with made-up rates and rolls back. Expected figures were worked out separately.
 begin;
 
@@ -7,7 +7,8 @@ insert into auth.users (id, instance_id, aud, role, email) values
   ('00000000-0000-4000-8000-0000000000b3', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'magali@example.test'),
   ('00000000-0000-4000-8000-0000000000b4', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'mum@example.test');
 
--- Made-up rates: a month ago 1 GBP = 1.25 EUR; today 1.20. XOF 780 and MAD missing until later.
+-- Made-up rates in place of the real daily ones (all put back by the rollback): a month ago 1 GBP = 1.25 EUR; today 1.20. XOF 780 and MAD missing until later.
+delete from public.rates;
 insert into public.rates (on_date, currency, per_gbp, source) values
   (current_date - 30, 'EUR', 1.25, 'test'), (current_date, 'EUR', 1.20, 'test'), (current_date - 30, 'XOF', 780, 'test');
 
@@ -45,6 +46,8 @@ end $$;
 
 select pg_temp.act_as('ade');
 select set_config('t.wid', public.create_wedding('GBP', (current_date + 250)::date, 'Porto, Portugal', 'Ade & Sam', 5000000, true, 'Ade')::text, true);
+reset role; update public.weddings set unlocked_at = now() where id = current_setting('t.wid')::uuid; -- paid (as the webhook does), so a planner and family can join
+select pg_temp.act_as('ade');
 select set_config('t.magali', public.invite_member(current_setting('t.wid')::uuid, 'planner', 'Magali', 'magali@example.test'), true);
 select set_config('t.mum', public.invite_member(current_setting('t.wid')::uuid, 'family', 'Mum', 'mum@example.test', 'GBP'), true);
 reset role;
@@ -99,18 +102,13 @@ do $$ begin
   assert pg_temp.locked('DJ deposit') = 96000, 'filled in at the rate on the day paid';
 end $$;
 
--- Free start: up to 5 real payments. Estimates don't count, but turning one into a real payment does.
+-- No limit on payments (free or paid; plan_test.sql checks a free wedding).
 select pg_temp.act_as('ade');
 insert into public.payments (wedding_id, title, amount_minor, currency) values
   (current_setting('t.wid')::uuid, 'Photographer', 100000, 'EUR'),
   (current_setting('t.wid')::uuid, 'Caterer', 100000, 'EUR');
 insert into public.payments (wedding_id, title, amount_minor, currency, is_estimate, due_offset_days, due_on)
 values (current_setting('t.wid')::uuid, 'Flights (estimate)', 90000, 'GBP', true, 60, (current_date + 190)::date);
-select pg_temp.expect_error($$insert into public.payments (wedding_id, title, amount_minor, currency) values (current_setting('t.wid')::uuid, 'Sixth', 100, 'GBP')$$, 'free_limit', 'sixth real payment needs unlocking');
-select pg_temp.expect_error($$update public.payments set is_estimate = false where title = 'Flights (estimate)'$$, 'free_limit', 'an estimate made real counts too');
-reset role;
-update public.weddings set unlocked_at = now() where id = current_setting('t.wid')::uuid; -- as checkout will (stage 9)
-select pg_temp.act_as('ade');
 insert into public.payments (wedding_id, title, amount_minor, currency) values (current_setting('t.wid')::uuid, 'Sixth', 100, 'GBP');
 
 -- Moving the wedding date moves estimates planned from it, and nothing else.

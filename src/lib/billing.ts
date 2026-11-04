@@ -1,13 +1,17 @@
-import { PRICES, PRICE_CURRENCIES, currencyFor, type PriceCurrency } from "../../supabase/functions/_shared/billing.ts";
+import { FOUNDING_PLACES, PRICES, PRICE_CURRENCIES, currencyFor, type PriceCurrency, type PriceTier } from "../../supabase/functions/_shared/billing.ts";
+import { PROMISE_WORDS, promiseLastDay, promiseOpen } from "../../supabase/functions/_shared/promise.ts";
 import { formatMinor } from "./money.ts";
 
 // Buying Tondolo in the app. The prices live with the server's checkout so both always agree.
-export { PRICES, PRICE_CURRENCIES, currencyFor, type PriceCurrency };
+export { FOUNDING_PLACES, PRICES, PRICE_CURRENCIES, currencyFor, type PriceCurrency, type PriceTier };
+export { PROMISE_WORDS, promiseLastDay, promiseOpen };
 
 // Stripe stays in test mode until Mags says go live (the server also refuses a live key).
 export const TEST_MODE = true;
 
-export const priceText = (c: PriceCurrency) => formatMinor(PRICES[c], c);
+export const priceText = (c: PriceCurrency, tier: PriceTier = "full") => formatMinor(PRICES[c][tier], c);
+// The price the next buyer pays: founding while places are left, then full.
+export const tierFor = (placesLeft: number): PriceTier => (placesLeft > 0 ? "founding" : "full");
 
 export const CHECKOUT_ERRORS: Record<string, string> = {
   not_owner: "Only the person who set up this wedding can pay for it.",

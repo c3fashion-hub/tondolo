@@ -4,18 +4,17 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FunctionsHttpError } from "@supabase/supabase-js";
-import { Button, StatusChip, buttonClass } from "@/components/ui";
+import { Button, buttonClass } from "@/components/ui";
 import { Mark, Wordmark } from "@/components/ui/Logo";
 import { supabaseBrowser } from "@/lib/supabase/client.ts";
-import { PRICE_CURRENCIES, TEST_MODE, checkoutError, priceText, type PriceCurrency } from "@/lib/billing.ts";
+import { PRICE_CURRENCIES, TEST_MODE, checkoutError, priceText, type PriceCurrency, type PriceTier } from "@/lib/billing.ts";
 import styles from "./unlock.module.css";
 
 export type UnlockProps = {
-  weddingId: string; owner: boolean; unlocked: boolean; used: number; currency: PriceCurrency;
+  weddingId: string; owner: boolean; unlocked: boolean; used: number; currency: PriceCurrency; tier: PriceTier;
   sessionId: string | null; cancelled: boolean; preview?: boolean;
 };
 
-const FREE_LIMIT = 5;
 const CURRENCY_LABEL: Record<PriceCurrency, string> = { GBP: "Pounds", USD: "Dollars", EUR: "Euros" };
 
 async function call(body: Record<string, string>): Promise<{ data?: Record<string, unknown>; error?: string }> {
@@ -86,7 +85,6 @@ export function UnlockView(props: UnlockProps) {
       <Link href={back} className={styles.notNow}>Not now</Link>
       <div className={styles.brand}><Mark size={40} /><Wordmark /></div>
       <h1 className={styles.title}>Take the sour out of wedding money</h1>
-      <span className={styles.chip}><StatusChip>You&rsquo;ve used {Math.min(props.used, FREE_LIMIT)} of {FREE_LIMIT} free payments</StatusChip></span>
       <ul className={styles.ticks}>
         <li><span aria-hidden="true">✓</span>Every payment, every currency, one total</li>
         <li><span aria-hidden="true">✓</span>Scan quotes, invoices and contracts</li>
@@ -98,14 +96,14 @@ export function UnlockView(props: UnlockProps) {
           <b id="offer-h">Tondolo, with the Protection Kit</b>
           <span>For up to 5 people, until 12 months after your wedding. The Kit covers contracts, deposits and what to do if something goes wrong.</span>
         </span>
-        <b className={styles.price}>{priceText(currency)}</b>
+        <b className={styles.price}>{priceText(currency, props.tier)}</b>
       </section>
       <fieldset className={styles.currencies}>
         <legend>Pay in</legend>
         {PRICE_CURRENCIES.map((c) => (
           <label key={c} className={styles.currency}>
             <input type="radio" name="currency" value={c} checked={currency === c} onChange={() => setCurrency(c)} />
-            <span>{CURRENCY_LABEL[c]} ({priceText(c)})</span>
+            <span>{CURRENCY_LABEL[c]} ({priceText(c, props.tier)})</span>
           </label>
         ))}
       </fieldset>
@@ -116,7 +114,7 @@ export function UnlockView(props: UnlockProps) {
       {error ? <p className="tn-field-error" role="alert">{error}</p> : null}
       <div className={styles.bottom}>
         {props.owner ? (
-          <Button block onClick={pay} disabled={busy}>{busy ? "Opening secure checkout…" : `Pay ${priceText(currency)}`}</Button>
+          <Button block onClick={pay} disabled={busy}>{busy ? "Opening secure checkout…" : `Pay ${priceText(currency, props.tier)}`}</Button>
         ) : (
           <p className={styles.lead}>Only the person who set up this wedding can pay for it. Ask them to open this page.</p>
         )}

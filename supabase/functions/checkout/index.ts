@@ -1,6 +1,6 @@
-// Starts a Stripe Checkout for one wedding, and confirms it when the buyer comes back. Only the
-// wedding's owner can buy. The price is set here, never by the app. A live Stripe key is refused
-// until Mags says go live. The key never leaves the server.
+// Starts a Stripe Checkout for one wedding, and reports when Stripe's webhook has unlocked it. Only
+// the wedding's owner can buy. The database sets the price (founding or full), never the app. A live
+// Stripe key is refused until Mags says go live. The key never leaves the server.
 import { createClient } from "npm:@supabase/supabase-js@2.117.2";
 import { PRICE_CURRENCIES, STRIPE_VERSION, checkoutForm, keyKind, type PriceCurrency } from "../_shared/billing.ts";
 import { allowedOrigin, cors, reply } from "../_shared/http.ts";
@@ -41,20 +41,16 @@ Deno.serve(async (req) => {
   if (!role || !wedding) return reply(req, 404, { error: "not_found" });
 
   if (body.action === "confirm") {
-    // The buyer is back from Stripe: check the payment with Stripe itself, then unlock.
+    // The buyer is back from Stripe. Only Stripe's signed webhook unlocks the wedding; this just
+    // reports whether it has yet, so the app can wait for it.
     if (!body.session_id || !/^cs_test_[A-Za-z0-9]+$/.test(body.session_id)) return reply(req, 400, { error: "bad_request" });
-    const { data: purchase } = await admin.from("purchases").select("id, wedding_id, status").eq("stripe_session_id", body.session_id).maybeSingle();
+    const { data: purchase } = await admin.from("purchases").select("wedding_id, status").eq("stripe_session_id", body.session_id).maybeSingle();
     if (!purchase || purchase.wedding_id !== wedding.id) return reply(req, 404, { error: "not_found" });
-    const s = await stripe(`checkout/sessions/${body.session_id}`, key!);
-    if (!s.ok) return reply(req, 502, { error: "busy" });
-    if (s.body.client_reference_id !== wedding.id) return reply(req, 404, { error: "not_found" });
-    if (s.body.payment_status !== "paid") return reply(req, 200, { unlocked: !!wedding.unlocked_at, status: s.body.status ?? "open" });
-    const { error } = await admin.rpc("complete_purchase", { p_session: body.session_id, p_amount: s.body.amount_total, p_currency: s.body.currency });
-    if (error) { console.error("checkout confirm failed", error.message); return reply(req, 500, { error: "server" }); }
-    return reply(req, 200, { unlocked: true });
+    return reply(req, 200, { unlocked: !!wedding.unlocked_at, status: purchase.status });
   }
 
-  // Starting a checkout: the owner only, once.
+  // Starting a checkout: the owner only, once. The database works out the price and holds a
+  // founding place if one is left; the app never sets the amount.
   if (role !== "owner") return reply(req, 403, { error: "not_owner" });
   if (wedding.unlocked_at) return reply(req, 409, { error: "already_unlocked" });
   const currency = String(body.currency ?? "").toUpperCase() as PriceCurrency;
@@ -62,18 +58,32 @@ Deno.serve(async (req) => {
   const origin = req.headers.get("Origin") ?? "";
   const returnBase = allowedOrigin(origin) ? origin : APP;
 
+  // Close any checkout this wedding left open, so it can't be paid twice or hold a second place.
+  const { data: open } = await admin.from("purchases").select("stripe_session_id").eq("wedding_id", wedding.id).eq("status", "open").not("stripe_session_id", "is", null);
+  for (const o of open ?? []) {
+    const x = await stripe(`checkout/sessions/${o.stripe_session_id}/expire`, key!, { method: "POST" });
+    if (x.ok || x.body?.error?.code === "resource_missing") await admin.rpc("expire_purchase", { p_session: o.stripe_session_id });
+  }
+
+  const { data: held, error: holdError } = await admin.rpc("begin_purchase", { p_wedding: wedding.id, p_buyer: user.id, p_currency: currency, p_live: false });
+  const p = Array.isArray(held) ? held[0] : held;
+  if (holdError || !p) {
+    if (holdError?.message.includes("already_unlocked")) return reply(req, 409, { error: "already_unlocked" });
+    console.error("checkout: couldn't start the purchase", holdError?.message);
+    return reply(req, 500, { error: "server" });
+  }
+
   const s = await stripe("checkout/sessions", key!, {
     method: "POST",
-    headers: { "Idempotency-Key": crypto.randomUUID() },
-    body: checkoutForm({ currency, weddingId: wedding.id, buyerId: user.id, email: user.email ?? null, returnBase }),
+    headers: { "Idempotency-Key": p.purchase_id },
+    body: checkoutForm({ currency, amountMinor: Number(p.amount_minor), tier: p.price_tier, purchaseId: p.purchase_id, weddingId: wedding.id, buyerId: user.id, email: user.email ?? null, returnBase }),
   });
   if (!s.ok) {
     console.error("checkout: Stripe refused", s.status, s.body?.error?.code, s.body?.error?.message);
+    await admin.rpc("cancel_purchase", { p_purchase: p.purchase_id });
     return reply(req, 502, { error: "busy" });
   }
-  const { error } = await admin.from("purchases").insert({
-    wedding_id: wedding.id, buyer: user.id, stripe_session_id: s.body.id, currency, amount_minor: s.body.amount_total, livemode: !!s.body.livemode,
-  });
+  const { error } = await admin.rpc("attach_purchase_session", { p_purchase: p.purchase_id, p_session: s.body.id });
   if (error) { console.error("checkout: couldn't record the session", error.message); return reply(req, 500, { error: "server" }); }
-  return reply(req, 200, { url: s.body.url });
+  return reply(req, 200, { url: s.body.url, price_tier: p.price_tier, amount_minor: Number(p.amount_minor) });
 });

@@ -8,13 +8,12 @@ const axe = (page: Page) => new AxeBuilder({ page }).withTags(["wcag2a", "wcag2a
 test("Unlock shows the one price, tax included, in the couple's currency, with test mode clear", async ({ page }) => {
   await page.goto("/dev/money?screen=unlock");
   await expect(page.getByRole("heading", { name: "Take the sour out of wedding money" })).toBeVisible();
-  await expect(page.getByText("You’ve used 3 of 5 free payments")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Pay £49" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pay £29" })).toBeVisible();
   await expect(page.getByText(/Test mode\. No real money is taken/)).toBeVisible();
-  await page.getByRole("radio", { name: "Euros (€55)" }).check();
-  await expect(page.getByRole("button", { name: "Pay €55" })).toBeVisible();
+  await page.getByRole("radio", { name: "Euros (€35)" }).check();
+  await expect(page.getByRole("button", { name: "Pay €35" })).toBeVisible();
   await page.getByRole("radio", { name: /Dollars/ }).check();
-  await expect(page.getByRole("button", { name: /Pay US\$59/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Pay US\$39/ })).toBeVisible();
   expect((await axe(page)).violations).toEqual([]);
 });
 

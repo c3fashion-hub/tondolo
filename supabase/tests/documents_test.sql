@@ -28,6 +28,8 @@ end $$;
 
 select pg_temp.act_as('ade');
 select set_config('t.wid', public.create_wedding('GBP', '2027-06-26', 'Porto, Portugal', 'Ade & Sam', 5800000, true, 'Ade')::text, true);
+reset role; update public.weddings set unlocked_at = now() where id = current_setting('t.wid')::uuid; -- paid (as the webhook does), so a planner and family can join
+select pg_temp.act_as('ade');
 select set_config('t.magali', public.invite_member(current_setting('t.wid')::uuid, 'planner', 'Magali', 'magali@example.test'), true);
 select set_config('t.mum', public.invite_member(current_setting('t.wid')::uuid, 'family', 'Mum', 'mum@example.test', 'GBP'), true);
 reset role;
@@ -45,22 +47,20 @@ select pg_temp.expect_error($$insert into public.documents (wedding_id, file_pat
 select pg_temp.expect_error($$insert into public.documents (wedding_id, file_path, file_name, mime, size_bytes) values (current_setting('t.wid')::uuid, 'x', 'virus.exe', 'application/x-msdownload', 10)$$, '23514', 'only PDFs and photos');
 do $$ begin
   assert public.can_use_documents(current_setting('t.wid') || '/' || current_setting('t.d1') || '/fatura.pdf'), 'Ade can open the wedding''s files';
-  assert public.document_reads_left(current_setting('t.wid')::uuid) = 1, 'free start: one document to read';
+  assert public.document_reads_left(current_setting('t.wid')::uuid) = 100, 'paid: 100 document reads';
 end $$;
 
--- The free start allows one read; a second is refused until the wedding is unlocked.
+-- Each read takes one from the allowance (free weddings have none: plan_test.sql).
 select set_config('t.u1', public.claim_document_read(current_setting('t.wid')::uuid, current_setting('t.d1')::uuid, 'scan')::text, true);
-select pg_temp.expect_error($$select public.claim_document_read(current_setting('t.wid')::uuid, current_setting('t.d2')::uuid, 'contract_check')$$, 'ai_limit', 'second read on the free start refused');
 select pg_temp.expect_error($$select public.release_document_read(current_setting('t.u1')::uuid)$$, '42501', 'nobody can give themselves reads back');
-do $$ begin assert public.document_reads_left(current_setting('t.wid')::uuid) = 0, 'none left'; end $$;
+do $$ begin assert public.document_reads_left(current_setting('t.wid')::uuid) = 99, 'one used'; end $$;
 reset role;
 
 -- The server gives a read back when reading failed on its side.
 select public.release_document_read(current_setting('t.u1')::uuid);
-update public.weddings set unlocked_at = now() where id = current_setting('t.wid')::uuid; -- as checkout will (stage 9)
 select pg_temp.act_as('magali');
 do $$ begin
-  assert public.document_reads_left(current_setting('t.wid')::uuid) = 100, 'unlocked: 100 reads';
+  assert public.document_reads_left(current_setting('t.wid')::uuid) = 100, 'given back: 100 reads';
   assert public.claim_document_read(current_setting('t.wid')::uuid, current_setting('t.d2')::uuid, 'contract_check') is not null, 'the planner can read documents';
   assert (select count(*) from public.documents) = 2, 'the planner sees the documents';
 end $$;

@@ -29,6 +29,8 @@ end $$;
 
 select pg_temp.act_as('ade');
 select set_config('t.wid', public.create_wedding('GBP', '2027-06-26', 'Porto, Portugal', 'Ade & Sam', 5800000, true, 'Ade')::text, true);
+reset role; update public.weddings set unlocked_at = now() where id = current_setting('t.wid')::uuid; -- paid (as the webhook does), so a planner and family can join
+select pg_temp.act_as('ade');
 select set_config('t.sam', public.invite_member(current_setting('t.wid')::uuid, 'partner', 'Sam', 'sam@example.test'), true);
 select set_config('t.magali', public.invite_member(current_setting('t.wid')::uuid, 'planner', 'Magali', 'magali@example.test'), true);
 select set_config('t.mum', public.invite_member(current_setting('t.wid')::uuid, 'family', 'Mum', 'mum@example.test', 'GBP'), true);
@@ -81,10 +83,6 @@ do $$ begin
 end $$;
 
 -- The allowance: voice notes and questions come with Tondolo unlocked.
-select pg_temp.act_as('ade');
-select pg_temp.expect_error($$select public.claim_ai_use(current_setting('t.wid')::uuid, 'note')$$, 'locked', 'not on the free start');
-reset role;
-update public.weddings set unlocked_at = now() where id = current_setting('t.wid')::uuid;
 
 select pg_temp.act_as('ade');
 select public.claim_ai_use(current_setting('t.wid')::uuid, 'note');

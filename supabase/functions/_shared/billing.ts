@@ -2,13 +2,24 @@
 // webhook really came from Stripe. Plain TypeScript with no imports (Deno and Node); the Web Crypto
 // API is built into both.
 
-// One price, including tax, in three currencies (Mags, 18 October 2026). Minor units.
-export const PRICES = { GBP: 4900, USD: 5900, EUR: 5500 } as const;
+// Free to plan with; one purchase per wedding unlocks the paid edge (Mags, 4 November 2026).
+// Founding price for the first 200 paid weddings (one count across all currencies), then the full
+// price. Tax included, minor units. The database charges these same numbers (public.price_minor);
+// tests pin both.
+export const PRICES = {
+  GBP: { founding: 2900, full: 4900 },
+  USD: { founding: 3900, full: 5900 },
+  EUR: { founding: 3500, full: 5500 },
+} as const;
 export type PriceCurrency = keyof typeof PRICES;
+export type PriceTier = "founding" | "full";
 export const PRICE_CURRENCIES = Object.keys(PRICES) as PriceCurrency[];
+export const FOUNDING_PLACES = 200;
 
-export const PRODUCT_NAME = "Tondolo, with the Protection Kit";
-export const PRODUCT_DESCRIPTION = "For up to 5 people, until 12 months after your wedding.";
+export const PRODUCT_NAME = "Tondolo full app, with the Protection Kit";
+export const PRODUCT_DESCRIPTION = "One-off, for your whole engagement. Share it with up to 5 people.";
+// Stripe closes an unpaid checkout after this long (its minimum); the held founding place goes back.
+export const CHECKOUT_MINUTES = 30;
 // Stripe's code for electronically supplied services; Managed Payments needs one on every product.
 export const TAX_CODE = "txcd_10000000";
 // Pinned so Stripe's answers keep the same shape (Managed Payments needs this version or later).
@@ -29,7 +40,8 @@ export function keyKind(key: string | undefined | null): KeyKind {
 }
 
 export type CheckoutInput = {
-  currency: PriceCurrency; weddingId: string; buyerId: string; email: string | null; returnBase: string;
+  currency: PriceCurrency; amountMinor: number; tier: PriceTier; purchaseId: string;
+  weddingId: string; buyerId: string; email: string | null; returnBase: string; nowSeconds?: number;
 };
 
 // The Checkout Session request, form-encoded as Stripe expects. Stripe is the merchant of record
@@ -40,7 +52,7 @@ export function checkoutForm(c: CheckoutInput): URLSearchParams {
     "managed_payments[enabled]": "true",
     "line_items[0][quantity]": "1",
     "line_items[0][price_data][currency]": c.currency.toLowerCase(),
-    "line_items[0][price_data][unit_amount]": String(PRICES[c.currency]),
+    "line_items[0][price_data][unit_amount]": String(c.amountMinor),
     "line_items[0][price_data][tax_behavior]": "inclusive",
     "line_items[0][price_data][product_data][name]": PRODUCT_NAME,
     "line_items[0][price_data][product_data][description]": PRODUCT_DESCRIPTION,
@@ -48,6 +60,9 @@ export function checkoutForm(c: CheckoutInput): URLSearchParams {
     client_reference_id: c.weddingId,
     "metadata[wedding_id]": c.weddingId,
     "metadata[buyer]": c.buyerId,
+    "metadata[purchase_id]": c.purchaseId,
+    "metadata[price_tier]": c.tier,
+    expires_at: String((c.nowSeconds ?? Math.floor(Date.now() / 1000)) + CHECKOUT_MINUTES * 60 + 60),
     success_url: `${c.returnBase}/w/${c.weddingId}/unlock?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${c.returnBase}/w/${c.weddingId}/unlock?cancelled=1`,
   });

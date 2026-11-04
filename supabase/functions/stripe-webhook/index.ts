@@ -1,6 +1,6 @@
-// Stripe tells us here when a checkout is paid (or expires). Each message is checked against
-// Stripe's signature before anything happens; a paid checkout unlocks its wedding. While Tondolo is
-// in test mode, live events are ignored.
+// Stripe tells us here when a checkout is paid, expires or fails. Each message is checked against
+// Stripe's signature before anything happens; only a paid checkout unlocks its wedding. While
+// Tondolo is in test mode, live events are ignored.
 import { createClient } from "npm:@supabase/supabase-js@2.117.2";
 import { verifyStripeSignature } from "../_shared/billing.ts";
 
@@ -35,9 +35,14 @@ Deno.serve(async (req) => {
     }
     return ok("unlocked");
   }
+  // An expired checkout or a failed payment never unlocks, and gives its founding place back.
   if (event.type === "checkout.session.expired") {
     await admin.rpc("expire_purchase", { p_session: s.id });
     return ok("expired");
+  }
+  if (event.type === "checkout.session.async_payment_failed") {
+    await admin.rpc("fail_purchase", { p_session: s.id });
+    return ok("failed");
   }
   return ok("ignored");
 });

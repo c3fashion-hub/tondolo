@@ -23,7 +23,7 @@ const METHODS = Object.keys(METHOD_LABEL) as Method[];
 const LAST_CURRENCY = "tondolo.lastCurrency";
 
 export function saveError(message: string): string {
-  if (message.includes("free_limit")) return "You've added 5 payments, the most on the free start. Unlock Tondolo to add the rest.";
+  if (message.includes("locked")) return "Planning who hands over cash on the day comes with the full app.";
   if (message.includes("42501") || message.includes("row-level security")) return "You can only add or change payments you're covering.";
   return "We couldn't save that just now. Try again.";
 }

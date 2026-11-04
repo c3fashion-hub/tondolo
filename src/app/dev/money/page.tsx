@@ -43,7 +43,7 @@ export default async function MoneyPreview({ searchParams }: { searchParams: Pro
     view = <BriefingView {...common} name="Ade" meId="m-ade" unlocked people={PEOPLE} reminders={REMINDERS} preview closeHref="/dev/money?screen=overview"
       checkin={{ day: 7, at_time: "19:00", second_day: 3, time_zone: "Europe/London" }} />;
   }
-  else if (screen === "unlock") view = <UnlockView weddingId="example" owner unlocked={false} used={3} currency="GBP" sessionId={null} cancelled={false} preview />;
+  else if (screen === "unlock") view = <UnlockView weddingId="example" owner unlocked={false} used={3} currency="GBP" tier="founding" sessionId={null} cancelled={false} preview />;
   else if (screen === "cash") view = <CashView {...common} preview />;
   else if (screen === "supplier") {
     const sup = SUPPLIERS.find((x) => x.id === id) ?? SUPPLIERS[0];

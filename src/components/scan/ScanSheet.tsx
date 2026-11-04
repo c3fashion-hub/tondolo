@@ -99,9 +99,7 @@ export function ScanSheet(props: Props) {
     }));
     const { error } = await supabase.from("payments").insert(rows);
     if (error) {
-      return error.message.includes("free_limit")
-        ? "Your free start includes 5 payments. You can add more once Tondolo is unlocked."
-        : "We couldn't save these just now. Try again.";
+      return "We couldn't save these just now. Try again.";
     }
     await confirmDocument(item.documentId, supplierId, s.kind === "other" ? "other" : s.kind);
     setAdded((a) => a + rows.length);

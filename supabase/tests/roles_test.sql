@@ -44,6 +44,11 @@ do $$ begin
   assert public.member_role_in(current_setting('t.wid')::uuid) = 'owner', 'Ade is owner';
 end $$;
 
+-- A free wedding is just the couple; a planner or family need the paid edge.
+select pg_temp.expect_error($$select public.invite_member(current_setting('t.wid')::uuid, 'planner', 'Magali', 'magali@example.test')$$, 'locked', 'free: no planner');
+reset role; update public.weddings set unlocked_at = now() where id = current_setting('t.wid')::uuid; -- paid (as the webhook does), so a planner and family can join
+select pg_temp.act_as('ade');
+
 -- Ade fills the five places; a sixth is refused.
 select set_config('t.sam', public.invite_member(current_setting('t.wid')::uuid, 'partner', 'Sam', 'SAM@example.test'), true);
 select set_config('t.magali', public.invite_member(current_setting('t.wid')::uuid, 'planner', 'Magali', 'magali@example.test'), true);
@@ -165,6 +170,8 @@ reset role;
 -- A stranger with their own wedding can't attach a check to someone else's supplier.
 select pg_temp.act_as('stranger');
 select set_config('t.other', public.create_wedding('GBP', '2027-09-01', 'Seville, Spain', null, null, true, 'Stranger')::text, true);
+reset role; update public.weddings set unlocked_at = now() where id = current_setting('t.other')::uuid; -- paid, so only the supplier rule is tested
+select pg_temp.act_as('stranger');
 select pg_temp.expect_error($$insert into public.contract_checks (wedding_id, supplier_id, clauses) values (current_setting('t.other')::uuid, current_setting('t.quinta')::uuid, '{}')$$, '23503', 'a check must be for a supplier in the same wedding');
 do $$ begin assert (select count(*) from public.contract_checks) = 0, 'stranger sees no contract checks'; end $$;
 reset role;

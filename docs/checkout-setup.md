@@ -1,19 +1,24 @@
 # Checkout setup (Stripe, test mode)
 
 Tondolo is sold through Stripe Checkout with **Managed Payments**: Stripe is the merchant of record,
-so it works out, collects and pays VAT and sales tax in every country. Prices include tax:
-**£49, US$59, €55**. Stripe stays in **test mode** until Mags says go live; the `checkout` function
-refuses any live key.
+so it works out, collects and pays VAT and sales tax in every country. Planning is free; one
+purchase per wedding unlocks the paid edge. Prices include tax: the founding price **£29, US$39,
+€35** for the first 200 paid weddings (one count across all currencies), then **£49, US$59, €55**.
+The database sets the price and holds a founding place while a checkout is open (`begin_purchase`);
+only Stripe's signed webhook unlocks a wedding. Stripe stays in **test mode** until Mags says go
+live; the `checkout` function refuses any live key.
 
 ## Already done
 - `STRIPE_SECRET_KEY` (a `sk_test_` key) is in Supabase → Edge Functions → Secrets.
-- The `checkout` and `stripe-webhook` functions are deployed.
+- The `checkout`, `stripe-webhook` and `claim-promise` functions are deployed. `claim-promise` emails
+  Tondolo promise claims to `PROMISE_TO` (default help@tondolo.app) with the same Resend key as reminders.
 
 ## 1. The webhook (one-off, about two minutes)
 The webhook is how Stripe tells Tondolo a payment went through, even if the buyer closes the page.
 1. In the Stripe dashboard (test mode on), go to **Developers → Webhooks → Add endpoint**.
 2. Endpoint URL: `https://znxpxkbmgcztswupnaez.supabase.co/functions/v1/stripe-webhook`
-3. Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.expired`.
+3. Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.expired`,
+   `checkout.session.async_payment_failed` (a failed bank payment gives its founding place back).
 4. Save, then copy the **signing secret** (starts `whsec_`).
 5. In Supabase → Edge Functions → Secrets, add `STRIPE_WEBHOOK_SECRET` with that value. Never paste it in chat.
 

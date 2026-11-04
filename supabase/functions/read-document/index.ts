@@ -7,7 +7,7 @@ import {
   CONTRACT_PROMPT, CONTRACT_SCHEMA, CONTRACT_SYSTEM, SCAN_PROMPT, SCAN_SCHEMA, SCAN_SYSTEM,
   cleanContract, cleanScan, type ContractResult, type ScanResult,
 } from "../_shared/reading.ts";
-import { cors, reply } from "../_shared/http.ts";
+import { claimRefusal, cors, reply } from "../_shared/http.ts";
 
 const MODEL = "claude-opus-5-5";
 const IMAGE_LIMIT = 5_000_000; // Claude reads images up to 5 MB; the app shrinks photos well below this
@@ -42,8 +42,8 @@ Deno.serve(async (req) => {
     p_wedding: doc.wedding_id, p_document: doc.id, p_kind: mode === "contract" ? "contract_check" : "scan",
   });
   if (claimError) {
-    const code = claimError.message.includes("ai_limit") ? "ai_limit" : claimError.message.includes("not_allowed") ? "not_allowed" : "server";
-    return reply(req, code === "ai_limit" ? 429 : code === "not_allowed" ? 403 : 500, { error: code });
+    const { code, status } = claimRefusal(claimError.message);
+    return reply(req, status, { error: code });
   }
   // Giving a read back is server-only, so nobody can refund their own successful scans.
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
