@@ -8,11 +8,12 @@ import { claimPackPdf, type Attachment } from "@/lib/claim-pack.ts";
 const ATTACH_LIMIT = 4_500_000; // the download has to stay under the host's 6 MB response limit
 
 // The claim pack PDF for one supplier, built on the server from what row-level security returns
-// for the signed-in person. The couple and planner only.
+// for the signed-in person. The couple and planner only, once the wedding has the full app.
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string; sid: string }> }) {
   const { id, sid } = await params;
   const data = await loadMoney(id);
   if (!can(data.me.role).seeAllPayments) return new Response("Not found", { status: 404 });
+  if (!data.wedding.unlocked_at) return new Response("The claim pack comes with the full app.", { status: 402 }); // the Protection Kit is paid
   const supplier = data.suppliers.find((s) => s.id === sid);
   if (!supplier) return new Response("Not found", { status: 404 });
   const today = todayIn();

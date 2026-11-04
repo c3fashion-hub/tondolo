@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Button, PaymentRow, StatusChip, buttonClass } from "@/components/ui";
+import { Button, LockedLink, PaymentRow, StatusChip, buttonClass } from "@/components/ui";
 import { supplierStatus } from "@/components/health/SupplierList";
 import { ConfirmSheet } from "@/components/protect/ConfirmSheet";
 import { ConfirmedSheet } from "@/components/protect/ConfirmedSheet";
@@ -22,7 +22,7 @@ import styles from "@/components/protect/protect.module.css";
 export type SupplierViewProps = {
   weddingId: string; protection: SupplierProtection; payments: Payment[]; bookings: BookingConfirmation[];
   home: string; weddingDate: string; destination: string | null; today: string; rates: RateRow[]; preview?: boolean;
-  documents: DocumentRow[]; suppliers: { id: string; name: string }[];
+  documents: DocumentRow[]; suppliers: { id: string; name: string }[]; unlocked: boolean;
 };
 
 const KIND: Record<string, string> = { quote: "Quote", contract: "Contract", invoice: "Invoice", receipt: "Receipt", other: "Document" };
@@ -77,9 +77,11 @@ export function SupplierView(props: SupplierViewProps) {
               </ul>
             ) : <p className="tn-muted">No contract checked yet.</p>}
             {s.contract && !s.inPlace ? <p>{contractGaps(s.contract)}. Ask {sup.name} to add {s.contract.missing.length + s.contract.incomplete.length === 1 ? "it" : "them"} before your next payment.</p> : null}
-            <Button block variant={s.contract ? "secondary" : "primary"} onClick={() => setSheet("contract")}>
-              {s.contract ? "Check a new version of the contract" : "Check the contract"}
-            </Button>
+            {props.unlocked ? (
+              <Button block variant={s.contract ? "secondary" : "primary"} onClick={() => setSheet("contract")}>
+                {s.contract ? "Check a new version of the contract" : "Check the contract"}
+              </Button>
+            ) : <LockedLink weddingId={weddingId} feature="contract" label="Check the contract" block preview={props.preview} />}
           </>
         ) : (
           <>
@@ -89,11 +91,11 @@ export function SupplierView(props: SupplierViewProps) {
             ) : waiting ? (
               <p>Message sent on {formatShortDate(waiting.sent_on!)}{waiting.language ? ` in ${LANGUAGE_NAME[waiting.language]}` : ""}. Waiting for their reply.</p>
             ) : null}
-            <div className={styles.actions}>
+            {props.unlocked ? <div className={styles.actions}>
               {!latest?.confirmed_on ? <Button block onClick={() => setSheet("confirm")}>{waiting ? "Send it again" : "Confirm the booking"}</Button> : null}
               {!latest?.confirmed_on ? <Button block variant="secondary" onClick={() => setSheet("confirmed")}>They&rsquo;ve confirmed</Button> : null}
               {latest?.confirmed_on ? <Button block variant="secondary" onClick={() => setSheet("confirm")}>Send a new booking message</Button> : null}
-            </div>
+            </div> : <LockedLink weddingId={weddingId} feature="kit" label="Confirm the booking" block preview={props.preview} />}
           </>
         )}
       </section>
@@ -141,7 +143,9 @@ export function SupplierView(props: SupplierViewProps) {
       <section className={styles.card} aria-labelledby="claim-h">
         <h2 id="claim-h" className="tn-heading">If something goes wrong</h2>
         <p>The claim pack puts the booking, every payment, what the contract says, the booking confirmation, a dated timeline and your documents in one PDF, ready for your card company, insurer or a consumer body.</p>
-        <a href={`${base}/suppliers/${sup.id}/claim-pack`} className={buttonClass({ variant: "secondary", block: true })} download>Download the claim pack (PDF)</a>
+        {props.unlocked
+          ? <a href={`${base}/suppliers/${sup.id}/claim-pack`} className={buttonClass({ variant: "secondary", block: true })} download>Download the claim pack (PDF)</a>
+          : <LockedLink weddingId={weddingId} feature="kit" label="Download the claim pack (PDF)" block preview={props.preview} />}
       </section>
 
       {sheet === "confirm" && s.level !== 1 ? (

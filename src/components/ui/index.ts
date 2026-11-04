@@ -8,3 +8,4 @@ export { MicButton } from "./MicButton";
 export { TabBar, type TabId } from "./TabBar";
 export { Icon, type IconName } from "./Icon";
 export { Mark, Wordmark } from "./Logo";
+export { LockedLink } from "./LockedLink";

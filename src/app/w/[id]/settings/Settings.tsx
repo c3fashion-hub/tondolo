@@ -14,6 +14,9 @@ import { WeddingSheet } from "./WeddingSheet";
 import { CheckinSheet } from "./CheckinSheet";
 import { EmailChoices } from "./EmailChoices";
 import { DeleteSheet } from "./DeleteSheet";
+import { PromiseSheet } from "./PromiseSheet";
+import { PLAN_LABEL, type Plan } from "@/lib/plan.ts";
+import { PROMISE_WORDS, promiseLastDay, promiseOpen } from "@/lib/billing.ts";
 import Link from "next/link";
 import { CalendarLinks } from "@/components/calendar/CalendarLinks";
 import { checkinLabel, checkinSlots, googleCheckinLink, type Checkin } from "@/lib/calendar.ts";
@@ -21,12 +24,15 @@ import styles from "./settings.module.css";
 
 export type MyEmails = { reminders: boolean; weekly: boolean };
 
-export function Settings({ wedding, me, members, myEmail, rights, checkin, emails, today, preview }: {
+export function Settings({ wedding, me, members, myEmail, rights, checkin, emails, today, plan, preview }: {
   wedding: Wedding; me: Member; members: Member[]; myEmail: string; rights: Can;
-  checkin: Checkin | null; emails: MyEmails; today: string; preview?: boolean;
+  checkin: Checkin | null; emails: MyEmails; today: string; plan: Plan; preview?: boolean;
 }) {
+  const paid = wedding.unlocked_at !== null;
+  // The promise: the owner (who paid) can claim from the purchase until 30 days after the wedding.
+  const canClaim = me.role === "owner" && promiseOpen(paid, wedding.wedding_date, today);
   const router = useRouter();
-  const [sheet, setSheet] = useState<{ kind: "invite" } | { kind: "member"; member: Member } | { kind: "wedding" } | { kind: "checkin" } | { kind: "delete" } | null>(null);
+  const [sheet, setSheet] = useState<{ kind: "invite" } | { kind: "member"; member: Member } | { kind: "wedding" } | { kind: "checkin" } | { kind: "delete" } | { kind: "promise" } | null>(null);
   const close = () => setSheet(null);
   const done = () => { setSheet(null); router.refresh(); };
   const cur = currency(wedding.home_currency);
@@ -85,6 +91,22 @@ export function Settings({ wedding, me, members, myEmail, rights, checkin, email
         {rights.editSettings ? <Button variant="secondary" block onClick={() => setSheet({ kind: "wedding" })}>Edit your wedding</Button> : null}
       </section>
 
+      <section className={styles.section} aria-labelledby="plan-h">
+        <h2 id="plan-h" className="tn-heading">Your plan</h2>
+        <div className={styles.rows}>
+          <div className={`${styles.row} ${styles.rowEdit}`}>
+            <span>{PLAN_LABEL[plan]}</span>
+            {!paid ? <Link href={preview ? "/dev/money?screen=unlock" : `/w/${wedding.id}/unlock`} className="tn-btn tn-btn-link tn-btn-sm">See the full app</Link> : null}
+          </div>
+        </div>
+        {canClaim ? (
+          <>
+            <p className="tn-small tn-muted">{PROMISE_WORDS} Open until {formatLongDate(promiseLastDay(wedding.wedding_date))}.</p>
+            <Button variant="link" block onClick={() => setSheet({ kind: "promise" })}>Claim the Tondolo promise</Button>
+          </>
+        ) : null}
+      </section>
+
       <section className={styles.section} aria-labelledby="emails-h">
         <h2 id="emails-h" className="tn-heading">Your emails</h2>
         <EmailChoices weddingId={wedding.id} email={myEmail} reminders={emails.reminders} weekly={emails.weekly} family={me.role === "family"} preview={preview} />
@@ -104,7 +126,8 @@ export function Settings({ wedding, me, members, myEmail, rights, checkin, email
         <Button variant="secondary" block onClick={signOut}>Sign out</Button>
       </section>
 
-      <InviteSheet open={sheet?.kind === "invite"} weddingId={wedding.id} members={members} onClose={close} onInvited={() => router.refresh()} />
+      <InviteSheet open={sheet?.kind === "invite"} weddingId={wedding.id} members={members} unlocked={paid} onClose={close} onInvited={() => router.refresh()} preview={preview} />
+      {canClaim ? <PromiseSheet open={sheet?.kind === "promise"} weddingId={wedding.id} email={myEmail} onClose={close} preview={preview} /> : null}
       <MemberSheet member={sheet?.kind === "member" ? sheet.member : null} members={members} onClose={close} onDone={done} />
       {sheet?.kind === "checkin" ? <CheckinSheet open weddingId={wedding.id} checkin={checkin} onClose={close} onDone={done} /> : null}
       <WeddingSheet open={sheet?.kind === "wedding"} wedding={wedding} onClose={close} onDone={done} />

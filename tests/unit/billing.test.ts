@@ -7,6 +7,7 @@ import {
 } from "../../supabase/functions/_shared/billing.ts";
 import { claimEmail } from "../../supabase/functions/_shared/promise.ts";
 import { PROMISE_WORDS, priceText, promiseLastDay, promiseOpen, tierFor, TEST_MODE } from "../../src/lib/billing.ts";
+import { FEATURES, FULL_APP_ADDS, PLAN_LABEL, isFeature, unlockHref } from "../../src/lib/plan.ts";
 
 test("founding price for the first 200, then full price, tax included (Mags, 4 November 2026)", () => {
   assert.deepEqual(PRICES, {
@@ -97,4 +98,13 @@ test("a promise claim goes to Mags as an email; it never says money was refunded
   assert.match(e.text, /Paid: £29 \(founding price\) on 2026-11-04/);
   assert.match(e.text, /Nothing has been refunded/);
   assert.match(e.html, /We didn't save &lt;much&gt;\./, "the couple's words are escaped");
+});
+
+test("locked features lead to the upgrade screen, which names them", () => {
+  assert.equal(unlockHref("w-1", "scan"), "/w/w-1/unlock?feature=scan");
+  assert.equal(unlockHref("example", "cash", true), "/dev/money?screen=unlock&feature=cash");
+  assert.equal(isFeature("contract"), true);
+  assert.equal(isFeature("toString"), false, "only real features, never anything from the address bar");
+  assert.deepEqual(PLAN_LABEL, { free: "Free", founding: "Full app (founding price)", full: "Full app (full price)" });
+  for (const f of FULL_APP_ADDS) assert.ok(FEATURES[f], f);
 });

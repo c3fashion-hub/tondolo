@@ -4,15 +4,16 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FunctionsHttpError } from "@supabase/supabase-js";
-import { Button, buttonClass } from "@/components/ui";
+import { Button, Icon, buttonClass } from "@/components/ui";
 import { Mark, Wordmark } from "@/components/ui/Logo";
 import { supabaseBrowser } from "@/lib/supabase/client.ts";
-import { PRICE_CURRENCIES, TEST_MODE, checkoutError, priceText, type PriceCurrency, type PriceTier } from "@/lib/billing.ts";
+import { FOUNDING_PLACES, PRICE_CURRENCIES, PROMISE_WORDS, TEST_MODE, checkoutError, priceText, type PriceCurrency, type PriceTier } from "@/lib/billing.ts";
+import { FEATURES, FREE_FOR_EVERYONE, FULL_APP_ADDS, FULL_APP_LABEL, type Feature } from "@/lib/plan.ts";
 import styles from "./unlock.module.css";
 
 export type UnlockProps = {
-  weddingId: string; owner: boolean; unlocked: boolean; used: number; currency: PriceCurrency; tier: PriceTier;
-  sessionId: string | null; cancelled: boolean; preview?: boolean;
+  weddingId: string; owner: boolean; unlocked: boolean; currency: PriceCurrency; tier: PriceTier; placesLeft: number;
+  feature: Feature | null; sessionId: string | null; cancelled: boolean; preview?: boolean;
 };
 
 const CURRENCY_LABEL: Record<PriceCurrency, string> = { GBP: "Pounds", USD: "Dollars", EUR: "Euros" };
@@ -24,8 +25,9 @@ async function call(body: Record<string, string>): Promise<{ data?: Record<strin
   return { error: "network" };
 }
 
-// Unlocking Tondolo: one payment through Stripe's secure checkout, as designed. Coming back from
-// Stripe, the payment is checked with Stripe before the wedding unlocks.
+// The upgrade screen: planning is free; one payment per wedding, through Stripe's secure checkout,
+// unlocks the paid edge. The founding price holds for the first 200 couples. Coming back from
+// Stripe, we wait for Stripe's webhook to confirm the payment on the server.
 export function UnlockView(props: UnlockProps) {
   const { weddingId } = props;
   const router = useRouter();
@@ -63,8 +65,8 @@ export function UnlockView(props: UnlockProps) {
     return (
       <div className={styles.page}>
         <div className={styles.brand}><Mark size={40} /><Wordmark /></div>
-        <h1 className={styles.title}>Tondolo is unlocked</h1>
-        <p className={styles.lead} role="status">Thank you. Every payment, scan, reminder and the Protection Kit are yours, for everyone you share with. Stripe has emailed your receipt.</p>
+        <h1 className={styles.title}>You have the full app</h1>
+        <p className={styles.lead} role="status">Thank you. Contract checks, the Protection Kit, scanning, voice notes and sharing are open for everyone on your wedding. Stripe has emailed your receipt.</p>
         <Link href={back} className={buttonClass({ block: true })}>Back to your wedding</Link>
       </div>
     );
@@ -80,23 +82,29 @@ export function UnlockView(props: UnlockProps) {
     );
   }
 
+  const founding = props.tier === "founding";
+  const price = priceText(currency, props.tier);
   return (
     <div className={styles.page}>
       <Link href={back} className={styles.notNow}>Not now</Link>
       <div className={styles.brand}><Mark size={40} /><Wordmark /></div>
-      <h1 className={styles.title}>Take the sour out of wedding money</h1>
-      <ul className={styles.ticks}>
-        <li><span aria-hidden="true">✓</span>Every payment, every currency, one total</li>
-        <li><span aria-hidden="true">✓</span>Scan quotes, invoices and contracts</li>
-        <li><span aria-hidden="true">✓</span>Reminders, voice notes and a weekly briefing</li>
-        <li><span aria-hidden="true">✓</span>Share with your partner, planner and family</li>
-      </ul>
+      {props.feature ? (
+        <p className={styles.tapped}><Icon name="lock" size={18} /><span><b>{FEATURES[props.feature]}</b>: part of the full app.</span></p>
+      ) : null}
+      <h1 className={styles.title}>Unlock the parts other planning apps skip</h1>
       <section className={styles.offer} aria-labelledby="offer-h">
-        <span className={styles.offerText}>
-          <b id="offer-h">Tondolo, with the Protection Kit</b>
-          <span>For up to 5 people, until 12 months after your wedding. The Kit covers contracts, deposits and what to do if something goes wrong.</span>
-        </span>
-        <b className={styles.price}>{priceText(currency, props.tier)}</b>
+        <h2 id="offer-h" className="visually-hidden">The price</h2>
+        <p className={styles.priceLine}>
+          {founding ? <s className={styles.was}><span className="visually-hidden">Usually </span>{priceText(currency, "full")}</s> : null}
+          <b className={styles.price}>{price}</b>
+        </p>
+        <p className={styles.offerSub}>one-off, for your whole engagement</p>
+        {founding ? (
+          <p className={styles.offerNote}>
+            Founding price for the first {FOUNDING_PLACES} couples. After that it&rsquo;s {priceText(currency, "full")}.{" "}
+            <b>{props.placesLeft === 1 ? "1 founding place left." : `${props.placesLeft} founding places left.`}</b>
+          </p>
+        ) : null}
       </section>
       <fieldset className={styles.currencies}>
         <legend>Pay in</legend>
@@ -107,6 +115,27 @@ export function UnlockView(props: UnlockProps) {
           </label>
         ))}
       </fieldset>
+
+      <section className={styles.lists} aria-labelledby="free-h">
+        <h2 id="free-h" className={styles.listTitle}>What stays free</h2>
+        <ul className={styles.ticks}>
+          {FREE_FOR_EVERYONE.map((f) => <li key={f}><span aria-hidden="true">✓</span>{f}</li>)}
+        </ul>
+      </section>
+      <section className={styles.lists} aria-labelledby="adds-h">
+        <h2 id="adds-h" className={styles.listTitle}>What the full app adds</h2>
+        <ul className={styles.ticks}>
+          {FULL_APP_ADDS.map((f) => <li key={f} className={f === props.feature || (props.feature === "pay_safely" && f === "kit") || (props.feature === "briefing" && f === "voice") ? styles.chosen : undefined}>
+            <span aria-hidden="true">+</span>{FULL_APP_LABEL[f] ?? FEATURES[f]}
+          </li>)}
+        </ul>
+      </section>
+
+      <section className={styles.promise} aria-labelledby="promise-h">
+        <h2 id="promise-h" className={styles.listTitle}>The Tondolo promise</h2>
+        <p>{PROMISE_WORDS}</p>
+      </section>
+
       {TEST_MODE ? (
         <p className={styles.test}><b>Test mode.</b> No real money is taken. On Stripe&rsquo;s page, pay with card 4242 4242 4242 4242, any future date and any 3 digits.</p>
       ) : null}
@@ -114,13 +143,13 @@ export function UnlockView(props: UnlockProps) {
       {error ? <p className="tn-field-error" role="alert">{error}</p> : null}
       <div className={styles.bottom}>
         {props.owner ? (
-          <Button block onClick={pay} disabled={busy}>{busy ? "Opening secure checkout…" : `Pay ${priceText(currency, props.tier)}`}</Button>
+          <Button block onClick={pay} disabled={busy}>{busy ? "Opening secure checkout…" : `Pay ${price}`}</Button>
         ) : (
           <p className={styles.lead}>Only the person who set up this wedding can pay for it. Ask them to open this page.</p>
         )}
-        <span className={styles.small}>One payment, tax included. No subscription. Card, Apple Pay or Google Pay, with secure checkout by Stripe.</span>
-        <span className={styles.fine}>Tondolo helps you organise your wedding money. Always check amounts, dates and details against your contracts, invoices and bank statements before you pay.</span>
+        <span className={styles.small}>One payment per wedding, tax included. No subscription. Card, Apple Pay or Google Pay, with secure checkout by Stripe.</span>
       </div>
+      <p className={styles.notice}><b>Please check your information.</b> Tondolo reads documents, converts currencies and suggests actions automatically, and technology can get things wrong. Always check amounts, dates and details against your contracts, invoices and bank statements. <Link href="/terms">Terms</Link> · <Link href="/privacy">Privacy</Link></p>
     </div>
   );
 }

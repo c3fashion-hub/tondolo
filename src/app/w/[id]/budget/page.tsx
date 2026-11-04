@@ -13,6 +13,6 @@ export default async function BudgetPage({ params }: { params: Promise<{ id: str
   if (!can(data.me.role).seeBudget) notFound();
   return (
     <BudgetView weddingId={id} home={data.wedding.home_currency} names={data.wedding.names}
-      payments={data.payments} budgets={data.budgets} people={data.people} rates={data.rates} today={todayIn()} />
+      payments={data.payments} budgets={data.budgets} people={data.people} rates={data.rates} today={todayIn()} unlocked={data.wedding.unlocked_at !== null} />
   );
 }

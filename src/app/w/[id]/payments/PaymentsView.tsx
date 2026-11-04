@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button, PaymentRow } from "@/components/ui";
+import { Button, Icon, LockedLink, PaymentRow } from "@/components/ui";
+import { unlockHref } from "@/lib/plan.ts";
 import { RatesNotice } from "@/components/RatesNotice";
 import { RateBook, type RateRow } from "@/lib/rates.ts";
 import { formatMinor } from "@/lib/money.ts";
@@ -28,6 +29,7 @@ export type ViewProps = {
   weddingId: string; home: string; unlocked: boolean; payments: Payment[]; people: PersonOption[];
   suppliers: Supplier[]; rates: RateRow[]; me: { id: string; role: Role }; seeAll: boolean; today: string;
   weddingDate: string; destination: string | null; checks: ContractCheck[]; bookings: BookingConfirmation[];
+  preview?: boolean;
 };
 
 
@@ -41,8 +43,10 @@ export function PaymentsView(props: ViewProps) {
   const [scanning, setScanning] = useState<Mode | null>(null);
   // "Scan a quote or invoice" on the first-open screen lands here with ?scan=1.
   useEffect(() => {
-    if (props.seeAll && new URLSearchParams(window.location.search).get("scan") === "1") setScanning("scan");
-  }, [props.seeAll]);
+    if (props.seeAll && new URLSearchParams(window.location.search).get("scan") === "1") {
+      if (unlocked) setScanning("scan"); else router.replace(unlockHref(props.weddingId, "scan", props.preview));
+    }
+  }, [props.seeAll, unlocked, props.weddingId, props.preview, router]);
   const done = () => { setEditing(null); setPaying(null); setSafely(null); router.refresh(); };
 
   const real = payments.filter((p) => !p.is_estimate);
@@ -71,8 +75,9 @@ export function PaymentsView(props: ViewProps) {
     return (
       <PaymentRow key={p.id} title={p.title} detail={detail} status={s?.label} tone={s?.tone}
         amount={formatMinor(p.amount_minor, p.currency)} converted={converted}>
-        {p.status === "due" && !p.is_estimate ? (
-          <Button size="sm" onClick={() => setSafely(p)} aria-label={`Pay this safely: ${p.title}`}>Pay this safely</Button>
+        {p.status === "due" && !p.is_estimate ? (unlocked
+          ? <Button size="sm" onClick={() => setSafely(p)} aria-label={`Pay this safely: ${p.title}`}>Pay this safely</Button>
+          : <LockedLink weddingId={props.weddingId} feature="pay_safely" size="sm" preview={props.preview} />
         ) : null}
         <Button variant="secondary" size="sm" onClick={() => setEditing(p)} aria-label={`${p.is_estimate ? "Replace with a real quote" : "Edit"}: ${p.title}`}>
           {p.is_estimate ? "Replace with a real quote" : "Edit"}
@@ -94,8 +99,17 @@ export function PaymentsView(props: ViewProps) {
           <>
             <p><b>Scan quotes, invoices or receipts.</b> Take a photo or upload PDFs, up to 10 at once. We fill in the payments for you to check.</p>
             <div className={styles.buttons}>
-              <Button size="sm" onClick={() => setScanning("scan")}>Scan a document</Button>
-              <Button size="sm" variant="secondary" onClick={() => setScanning("contract")}>Check a contract</Button>
+              {unlocked ? (
+                <>
+                  <Button size="sm" onClick={() => setScanning("scan")}>Scan a document</Button>
+                  <Button size="sm" variant="secondary" onClick={() => setScanning("contract")}>Check a contract</Button>
+                </>
+              ) : (
+                <>
+                  <LockedLink weddingId={props.weddingId} feature="scan" label="Scan a document" size="sm" preview={props.preview} />
+                  <LockedLink weddingId={props.weddingId} feature="contract" label="Check a contract" size="sm" preview={props.preview} />
+                </>
+              )}
             </div>
           </>
         ) : null}
@@ -110,7 +124,9 @@ export function PaymentsView(props: ViewProps) {
       ) : null}
 
       {cash && cash.totals.length ? (
-        <Link href={`/w/${props.weddingId}/cash`} className={styles.cashLink}>
+        <Link href={unlocked ? `/w/${props.weddingId}/cash` : unlockHref(props.weddingId, "cash", props.preview)} className={styles.cashLink}
+          aria-label={unlocked ? undefined : "Cash for the day: comes with the full app"}>
+          {unlocked ? null : <Icon name="lock" />}
           <span><b>Cash for the day</b><span>{cash.totals.map((t) => formatMinor(t.minor, t.currency)).join(" + ")} in {cash.days.reduce((a, d) => a + d.envelopes.length, 0)} envelopes</span></span>
           <span aria-hidden="true">›</span>
         </Link>

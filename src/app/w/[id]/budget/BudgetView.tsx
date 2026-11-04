@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button, StatusChip } from "@/components/ui";
+import { Button, LockedLink, StatusChip } from "@/components/ui";
 import { RatesNotice } from "@/components/RatesNotice";
 import { RateBook, type RateRow } from "@/lib/rates.ts";
 import { formatMinor } from "@/lib/money.ts";
@@ -14,7 +14,7 @@ import styles from "./budget.module.css";
 
 type Props = {
   weddingId: string; home: string; names: string | null; payments: Payment[]; budgets: { category: string; amount_minor: number }[];
-  people: PersonOption[]; rates: RateRow[]; today: string;
+  people: PersonOption[]; rates: RateRow[]; today: string; unlocked: boolean; preview?: boolean;
 };
 
 function Meter({ value, max, over }: { value: number; max: number; over: boolean }) {
@@ -22,7 +22,7 @@ function Meter({ value, max, over }: { value: number; max: number; over: boolean
   return <div className={styles.meter} aria-hidden="true"><div className={over ? styles.over : undefined} style={{ width: `${pct}%` }} /></div>;
 }
 
-export function BudgetView({ weddingId, home, names, payments, budgets, people, rates, today }: Props) {
+export function BudgetView({ weddingId, home, names, payments, budgets, people, rates, today, unlocked, preview }: Props) {
   const router = useRouter();
   const book = useMemo(() => new RateBook(rates), [rates]);
   const [sheet, setSheet] = useState<BudgetGroup | "new" | null>(null);
@@ -81,18 +81,20 @@ export function BudgetView({ weddingId, home, names, payments, budgets, people, 
         <h2 id="fx-h" className="tn-heading">Currency exposure</h2>
         {ex.rows.length ? (
           <>
-            <p className="tn-small tn-muted">What you still owe abroad, worth today in {home}, and what a 5% move against you would add.</p>
+            <p className="tn-small tn-muted">What you still owe abroad, worth today in {home}{unlocked ? ", and what a 5% move against you would add" : ""}.</p>
             <div className={styles.tableWrap}>
               <table className={styles.table}>
-                <thead><tr><th scope="col">Currency</th><th scope="col">Still owed</th><th scope="col">Worth today</th><th scope="col">If it moves 5%</th></tr></thead>
+                <thead><tr><th scope="col">Currency</th><th scope="col">Still owed</th><th scope="col">Worth today</th>{unlocked ? <th scope="col">If it moves 5%</th> : null}</tr></thead>
                 <tbody>
                   {ex.rows.map((r) => (
-                    <tr key={r.currency}><th scope="row">{r.currency}</th><td>{formatMinor(r.owed, r.currency, { whole: true })}</td><td>{money(r.worth)}</td><td>+{money(r.swing)}</td></tr>
+                    <tr key={r.currency}><th scope="row">{r.currency}</th><td>{formatMinor(r.owed, r.currency, { whole: true })}</td><td>{money(r.worth)}</td>{unlocked ? <td>+{money(r.swing)}</td> : null}</tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <p className="tn-small">A 5% move against you on everything still owed would add <b>{money(ex.swing)}</b>.</p>
+            {unlocked
+              ? <p className="tn-small">A 5% move against you on everything still owed would add <b>{money(ex.swing)}</b>.</p>
+              : <LockedLink weddingId={weddingId} feature="currency" size="sm" preview={preview} />}
             <RatesNotice compact />
           </>
         ) : <p className="tn-small tn-muted">You don&rsquo;t owe anything in another currency right now.</p>}

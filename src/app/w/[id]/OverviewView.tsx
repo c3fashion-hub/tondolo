@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { OverviewBand, PaymentRow, buttonClass } from "@/components/ui";
+import { LockedLink, OverviewBand, PaymentRow, buttonClass } from "@/components/ui";
 import { HealthRing } from "@/components/health/HealthRing";
 import { RateBook, type RateRow } from "@/lib/rates.ts";
 import { formatMinor } from "@/lib/money.ts";
@@ -50,9 +50,18 @@ export function OverviewView(props: OverviewProps) {
         {band}
         <section className={shell.card}>
           <h1 className="tn-heading" style={{ fontSize: 22, lineHeight: "28px" }}>Add your first payment</h1>
-          <p className="tn-muted">Start with the one that worries you most, usually the venue. A photo of the quote or invoice is enough.</p>
-          <Link href={`${base}/payments?scan=1`} className={buttonClass({ block: true })}>Scan a quote or invoice</Link>
-          <Link href={`${base}/payments`} className={buttonClass({ variant: "secondary", block: true })}>Add it by hand</Link>
+          <p className="tn-muted">Start with the one that worries you most, usually the venue.{props.unlocked ? " A photo of the quote or invoice is enough." : ""}</p>
+          {props.unlocked ? (
+            <>
+              <Link href={`${base}/payments?scan=1`} className={buttonClass({ block: true })}>Scan a quote or invoice</Link>
+              <Link href={`${base}/payments`} className={buttonClass({ variant: "secondary", block: true })}>Add it by hand</Link>
+            </>
+          ) : (
+            <>
+              <Link href={`${base}/payments`} className={buttonClass({ block: true })}>Add it by hand</Link>
+              <LockedLink weddingId={weddingId} feature="scan" label="Scan a quote or invoice" block preview={props.preview} />
+            </>
+          )}
         </section>
         {props.couple ? (
           <section className="tn-stack" style={{ gap: 10 }}>
@@ -100,7 +109,7 @@ export function OverviewView(props: OverviewProps) {
   const budget = budgetSummary(payments, props.budgets, home, book, today, CATEGORIES).budget;
   const swing = exposure(payments, home, book, today).swing;
   const fees = feesLost(payments, home, book);
-  const extra = [swing ? `A 5% rate move would add ${money(swing)}.` : null, fees ? `${money(fees)} lost to fees.` : null].filter(Boolean).join(" ");
+  const extra = [swing && props.unlocked ? `A 5% rate move would add ${money(swing)}.` : null, fees ? `${money(fees)} lost to fees.` : null].filter(Boolean).join(" ");
 
   return (
     <>
@@ -126,7 +135,7 @@ export function OverviewView(props: OverviewProps) {
             : "Nothing to fix right now."}</span>
         </span>
       </Link>
-      {props.unlocked ? <VoiceLinks weddingId={weddingId} couple={props.couple} preview={props.preview} /> : null}
+      <VoiceLinks weddingId={weddingId} couple={props.couple} unlocked={!!props.unlocked} preview={props.preview} />
     </>
   );
 }

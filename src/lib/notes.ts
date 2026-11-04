@@ -11,7 +11,7 @@ export type NoteRow = { id: string; words: string; kind: "note" | "booking_detai
 export type ReminderRow = { id: string; text: string; due_on: string; done: boolean };
 
 export const NOTE_ERRORS: Record<string, string> = {
-  locked: "Suggestions from your notes come with Tondolo unlocked. You can still save the note as it is.",
+  locked: "Suggestions from your notes come with the full app. You can still save the note as it is.",
   ai_limit: "You've used this wedding's suggestions for now. You can still save the note as it is.",
   not_allowed: "Only the two of you can use notes.",
   not_configured: "Suggestions aren't switched on yet. You can still save the note as it is.",
@@ -24,7 +24,7 @@ export const noteError = (code: string | undefined) => NOTE_ERRORS[code ?? ""] ?
 
 export const ASK_ERRORS: Record<string, string> = {
   ...NOTE_ERRORS,
-  locked: "Questions come with Tondolo unlocked.",
+  locked: "Questions come with the full app.",
   ai_limit: "You've used this wedding's questions for now.",
   not_allowed: "Questions aren't available for your role.",
   not_configured: "Questions aren't switched on yet.",

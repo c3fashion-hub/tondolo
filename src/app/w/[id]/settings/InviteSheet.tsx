@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { Sheet } from "@/components/Sheet";
-import { Button, TextField } from "@/components/ui";
+import { Button, LockedLink, TextField } from "@/components/ui";
 import { supabaseBrowser } from "@/lib/supabase/client.ts";
 import { CURRENCIES } from "@/lib/currencies.ts";
 import { ROLE_INVITE_HELP, ROLE_LABEL, seatsLeft, type Role } from "@/lib/roles.ts";
@@ -15,6 +15,7 @@ const ORDER: Invitable[] = ["partner", "planner", "family"];
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 export function inviteError(message: string, email: string): string {
+  if (message.includes("locked")) return "Planners and family come with the full app.";
   if (message.includes("seat_full")) return "That place is already taken. Remove someone first, or choose another role.";
   if (message.includes("already_member")) return `${email} is already in your wedding.`;
   if (message.includes("members_one_invite_per_email")) return `You've already invited ${email}. Use Change on their invite to make a new link.`;
@@ -22,11 +23,13 @@ export function inviteError(message: string, email: string): string {
   return "We couldn't make the invite just now. Try again.";
 }
 
-export function InviteSheet({ open, weddingId, members, onClose, onInvited }: {
-  open: boolean; weddingId: string; members: Member[]; onClose: () => void; onInvited: () => void;
+export function InviteSheet({ open, weddingId, members, unlocked, onClose, onInvited, preview }: {
+  open: boolean; weddingId: string; members: Member[]; unlocked: boolean; onClose: () => void; onInvited: () => void; preview?: boolean;
 }) {
+  // Free: the two of you. The full app: up to 5 people, including a planner and family.
   const left = seatsLeft(members);
-  const firstFree = ORDER.find((r) => left[r] > 0);
+  const allowed = (r: Invitable) => unlocked || r === "partner";
+  const firstFree = ORDER.find((r) => left[r] > 0 && allowed(r));
   const [role, setRole] = useState<Invitable | undefined>(firstFree);
   const [errors, setErrors] = useState<{ name?: string; email?: string; form?: string }>({});
   const [busy, setBusy] = useState(false);
@@ -60,6 +63,11 @@ export function InviteSheet({ open, weddingId, members, onClose, onInvited }: {
     <Sheet open={open} title={sent ? "Send your invite" : "Invite someone"} onClose={reset} closeLabel={sent ? "Done" : "Close"}>
       {sent ? (
         <ShareInvite token={sent.token} name={sent.name} email={sent.email} role={sent.role} />
+      ) : !firstFree && !unlocked ? (
+        <div className="tn-stack">
+          <p>On the free plan, Tondolo is for the two of you. With the full app, you can share it with up to 5 people, including a planner and family.</p>
+          <LockedLink weddingId={weddingId} feature="sharing" block preview={preview} />
+        </div>
       ) : !firstFree ? (
         <p>All five places are taken: two partners, one planner and two family members. Remove someone to invite someone new.</p>
       ) : (
@@ -70,12 +78,13 @@ export function InviteSheet({ open, weddingId, members, onClose, onInvited }: {
           <fieldset className={styles.roles}>
             <legend>What they can see</legend>
             {ORDER.map((r) => (
-              <label key={r} className={styles.role} data-disabled={left[r] === 0}>
-                <input type="radio" name="role" value={r} checked={role === r} disabled={left[r] === 0} onChange={() => setRole(r)} />
-                <span><b>{ROLE_LABEL[r]}{left[r] === 0 ? " (place taken)" : ""}</b>{ROLE_INVITE_HELP[r]}</span>
+              <label key={r} className={styles.role} data-disabled={left[r] === 0 || !allowed(r)}>
+                <input type="radio" name="role" value={r} checked={role === r} disabled={left[r] === 0 || !allowed(r)} onChange={() => setRole(r)} />
+                <span><b>{ROLE_LABEL[r]}{!allowed(r) ? " (full app)" : left[r] === 0 ? " (place taken)" : ""}</b>{ROLE_INVITE_HELP[r]}</span>
               </label>
             ))}
           </fieldset>
+          {!unlocked ? <LockedLink weddingId={weddingId} feature="sharing" size="sm" preview={preview} /> : null}
           {role === "family" ? (
             <div className="tn-field">
               <label className="tn-field-label" htmlFor="payerCurrency">Which currency do they pay from?</label>
