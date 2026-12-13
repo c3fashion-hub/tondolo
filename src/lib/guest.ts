@@ -22,3 +22,11 @@ export function guestStartError(code: string | undefined, status?: number): stri
   if (status === 429 || code === "over_request_rate_limit") return "Too many people have started from here in the last hour. Try again later, or add your email above.";
   return "We couldn't start your wedding just now. Try again, or add your email above.";
 }
+
+// The name a guest types when they add their email: none (or the same) means leave it as it is.
+// Someone who started without an email is called "You", so the field starts empty for them.
+export function nameToSave(typed: string, current: string): string | null {
+  const name = typed.trim().slice(0, 60);
+  return name && name !== current ? name : null;
+}
+export const startingName = (current: string): string => (current.trim().toLowerCase() === "you" ? "" : current);

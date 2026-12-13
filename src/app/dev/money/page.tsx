@@ -13,6 +13,7 @@ import { can } from "@/lib/roles.ts";
 import { NotesView } from "@/app/w/[id]/notes/NotesView";
 import { BriefingView } from "@/app/w/[id]/briefing/BriefingView";
 import { GuestNote } from "@/app/w/[id]/GuestNote";
+import { KeepWithEmail } from "@/app/w/[id]/keep/KeepWithEmail";
 import { UnlockView } from "@/app/w/[id]/unlock/UnlockView";
 import { isFeature } from "@/lib/plan.ts";
 import {
@@ -22,7 +23,7 @@ import styles from "@/app/w/[id]/shell.module.css";
 
 // Local preview of the money screens with the example wedding. Never served on the live site.
 // ?screen=scan&id=other shows an invoice billed to a different wedding.
-// ?screen=overview | first | health | budget | cash | scan | contract | settings | notes | briefing | unlock | supplier&id=s-rita, or payments by default.
+// ?screen=overview | first | keep | health | budget | cash | scan | contract | settings | notes | briefing | unlock | supplier&id=s-rita, or payments by default.
 // Add &free=1 to see the example wedding on the free plan, with the paid edge locked. The upgrade
 // screen takes &feature=<a locked feature> and &price=full (after the 200 founding places).
 export default async function MoneyPreview({ searchParams }: { searchParams: Promise<{ screen?: string; id?: string; free?: string; feature?: string; price?: string; guest?: string }> }) {
@@ -50,6 +51,10 @@ export default async function MoneyPreview({ searchParams }: { searchParams: Pro
     view = <BriefingView {...common} name="Ade" meId="m-ade" unlocked={paid} people={PEOPLE} reminders={REMINDERS} preview closeHref="/dev/money?screen=overview"
       checkin={{ day: 7, at_time: "19:00", second_day: 3, time_zone: "Europe/London" }} />;
   }
+  else if (screen === "keep") view = (
+    <section className="tn-stack"><h1 className="tn-title">Keep your wedding</h1>
+      <KeepWithEmail weddingId="example" me={{ id: "m-ade", user_id: "m-ade", role: "owner", status: "active", display_name: "You", invite_email: null, invite_expires_at: null, payer_currency: null }} /></section>
+  );
   else if (screen === "unlock") view = <UnlockView weddingId="example" owner unlocked={false} currency="GBP" tier={price === "full" ? "full" : "founding"} placesLeft={price === "full" ? 0 : 137}
     feature={isFeature(feature) ? feature : null} sessionId={null} cancelled={false} preview guest={guest} />;
   else if (screen === "cash") view = <CashView {...common} preview />;

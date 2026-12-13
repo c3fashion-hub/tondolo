@@ -105,4 +105,10 @@ test("a wedding set up without an email: a note on every screen, and invites and
 
   await page.goto("/dev/money?screen=first");
   await expect(page.getByRole("link", { name: "Invite your partner to see it too" })).toBeVisible();
+
+  // Adding an email: they can give their name too. Someone called "You" starts with an empty field.
+  await page.goto("/dev/money?screen=keep&guest=1");
+  await expect(page.getByLabel("Your name (optional)")).toHaveValue("");
+  await expect(page.getByLabel("Your email")).toBeVisible();
+  expect((await axe(page)).violations).toEqual([]);
 });

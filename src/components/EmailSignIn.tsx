@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Button, TextField } from "@/components/ui";
 import { supabaseBrowser } from "@/lib/supabase/client.ts";
 import { addEmailError } from "@/lib/guest.ts";
@@ -10,8 +10,10 @@ const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 // Step 1: email. Step 2: a 6-digit code (or tap the link in the email).
 // The code matters for the home-screen app on iPhone, where email links open in Safari instead.
 // "add-email" gives a guest (signed in without an email) an email, keeping their wedding.
-export function EmailSignIn({ next, submitLabel, emailHint, onSignedIn, mode = "sign-in" }: {
+export function EmailSignIn({ next, submitLabel, emailHint, onSignedIn, mode = "sign-in", before, beforeSend }: {
   next: string;
+  before?: ReactNode; // extra fields above the email, in the same form
+  beforeSend?: () => Promise<string | undefined>; // runs before the code is sent; an error message stops it
   submitLabel: string;
   emailHint?: string;
   onSignedIn: () => void | Promise<void>;
@@ -27,6 +29,8 @@ export function EmailSignIn({ next, submitLabel, emailHint, onSignedIn, mode = "
     const value = email.trim().toLowerCase();
     if (!EMAIL.test(value)) { setError("Enter your email address, like name@example.com."); return; }
     setBusy(true); setError(undefined);
+    const stop = beforeSend ? await beforeSend() : undefined;
+    if (stop) { setBusy(false); setError(stop); return; }
     const confirmUrl = `${window.location.origin}/auth/confirm?next=${encodeURIComponent(next)}`;
     const auth = supabaseBrowser().auth;
     const { error } = mode === "add-email"
@@ -50,7 +54,8 @@ export function EmailSignIn({ next, submitLabel, emailHint, onSignedIn, mode = "
 
   if (step === "email") {
     return (
-      <form className="tn-stack" onSubmit={sendCode} noValidate>
+      <form key="email" className="tn-stack" onSubmit={sendCode} noValidate>
+        {before}
         <TextField label="Your email" name="email" type="email" inputMode="email" autoComplete="email" value={email}
           onChange={(e) => setEmail(e.target.value)} hint={emailHint ?? "We'll email you a sign-in link and a code. No password needed."} error={error} required />
         <Button type="submit" block disabled={busy}>{busy ? "Sending…" : submitLabel}</Button>
@@ -59,7 +64,7 @@ export function EmailSignIn({ next, submitLabel, emailHint, onSignedIn, mode = "
   }
 
   return (
-    <form className="tn-stack" onSubmit={verify} noValidate>
+    <form key="code" className="tn-stack" onSubmit={verify} noValidate>
       <p className="tn-note">We&rsquo;ve emailed <b>{email}</b>. Tap the link in the email, or type the code here.</p>
       <TextField label="Code from the email" name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={8}
         className="tn-input tn-code" error={error} required autoFocus />
