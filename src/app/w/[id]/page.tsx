@@ -6,6 +6,7 @@ import { RateBook } from "@/lib/rates.ts";
 import { homeValue } from "@/lib/payments.ts";
 import { formatMinor } from "@/lib/money.ts";
 import { can } from "@/lib/roles.ts";
+import { isGuest } from "@/lib/guest.ts";
 import { daysBetween, formatShortDate, todayIn } from "@/lib/dates.ts";
 import { OverviewView } from "./OverviewView";
 import styles from "./shell.module.css";
@@ -31,7 +32,7 @@ export default async function OverviewPage({ params }: { params: Promise<{ id: s
       <OverviewView weddingId={id} names={wedding.names} destination={wedding.destination} weddingDate={wedding.wedding_date}
         home={home} today={today} payments={payments} budgets={data.budgets} suppliers={data.suppliers}
         checks={data.checks} bookings={data.bookings} rates={rates} couple={can(me.role).managePeople} unlocked={wedding.unlocked_at !== null}
-        reminders={(reminders.data ?? []) as { id: string; text: string; due_on: string; done: boolean }[]} emails={mine.data ? !!mine.data.email_reminders : true} />
+        reminders={(reminders.data ?? []) as { id: string; text: string; due_on: string; done: boolean }[]} emails={mine.data ? !!mine.data.email_reminders : true} guest={isGuest(data.user)} />
     );
   }
 
