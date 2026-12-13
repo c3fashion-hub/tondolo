@@ -12,6 +12,7 @@ import { ContractReview, type ContractSave } from "./ContractReview";
 import styles from "./scan.module.css";
 import { isExample } from "@/lib/example/mode.ts";
 import { QUINTA_CONTRACT, QUINTA_INVOICE } from "@/lib/example/scans.ts";
+import { shiftDates, shiftFor } from "@/lib/example/shift.ts";
 
 export const PRIVACY_NOTE = "Your documents are stored privately for your wedding, read only to suggest payments, never used to train any AI, and deleted with your wedding.";
 
@@ -74,7 +75,7 @@ export function ScanSheet(props: Props) {
       // The example wedding: pretend to read, with the example documents' results.
       await new Promise((r) => setTimeout(r, 800));
       setResults(chosen.map((f, i) => ({ ok: true as const, documentId: `example-${Date.now()}-${i}`, fileName: f.name, mode,
-        result: mode === "contract" ? QUINTA_CONTRACT : QUINTA_INVOICE, readsLeft: null })));
+        result: shiftDates(mode === "contract" ? QUINTA_CONTRACT : QUINTA_INVOICE, shiftFor(today)), readsLeft: null })));
       setStep("review");
       return;
     }
