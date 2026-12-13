@@ -11,20 +11,21 @@ const locked = (page: Page, name: string) => page.getByRole("link", { name: `${n
 test("a free wedding adds payments freely, with scanning, contract checks, Pay this safely and the cash plan locked", async ({ page }) => {
   await page.goto("/dev/money?free=1");
   await expect(page.getByRole("button", { name: "Add a payment by hand" })).toBeEnabled();
-  await expect(page.getByRole("button", { name: "Scan a document" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Upload invoices" })).toHaveCount(0);
   await expect(locked(page, "Check a contract")).toBeVisible();
   await expect(locked(page, "Pay this safely").first()).toBeVisible();
   await expect(locked(page, "Cash for the day")).toHaveAttribute("href", "/dev/money?screen=unlock&feature=cash");
   await expect(page.getByText(/free start/i)).toHaveCount(0);
   expect((await axe(page)).violations).toEqual([]);
-  await locked(page, "Scan a document").click();
+  await expect(locked(page, "Take a photo")).toBeVisible();
+  await locked(page, "Upload invoices").click();
   await expect(page.getByText("Scanning quotes and invoices: part of the full app.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Unlock the parts other planning apps skip" })).toBeVisible();
 });
 
 test("a paid wedding has no locks", async ({ page }) => {
   await page.goto("/dev/money");
-  await expect(page.getByRole("button", { name: "Scan a document" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Upload invoices" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Pay this safely/ }).first()).toBeVisible();
   await expect(page.getByRole("link", { name: /comes with the full app/ })).toHaveCount(0);
 });

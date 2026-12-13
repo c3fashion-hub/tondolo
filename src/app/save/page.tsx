@@ -19,6 +19,11 @@ export default async function SavePage() {
         <p className="tn-muted">Add your email so your wedding is kept in your account, on any phone, and you can share it with your partner later.</p>
       </div>
       <SaveWithEmail />
+      <section className="tn-stack" style={{ gap: 6 }} aria-labelledby="try-h">
+        <h2 id="try-h" className="tn-heading">Not ready to save it yet?</h2>
+        <p className="tn-muted" style={{ margin: 0 }}>Look around an example wedding first: payments, budget, the health check and the weekly briefing. Nothing is saved, and your answers stay on this phone for when you come back.</p>
+        <Link href="/w/example" className="tn-btn tn-btn-secondary tn-btn-md tn-btn-block">Look around an example wedding</Link>
+      </section>
     </main>
   );
 }

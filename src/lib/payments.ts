@@ -16,10 +16,26 @@ export type Payment = {
   tax_included: boolean | null; tax_rate_bp: number | null; fees_minor: number | null; statement_minor: number | null;
   locked_home_minor: number | null; locked_home_currency: string | null; notes: string | null; due_offset_days: number | null;
   handover_time?: string | null; handover_note?: string | null; handover_by?: string | null;
+  invoice_number?: string | null;
 };
 
 export const PAYMENT_COLUMNS =
-  "id, title, amount_minor, currency, status, due_on, paid_on, is_estimate, paying_member_id, supplier_id, category, method, protected, tax_included, tax_rate_bp, fees_minor, statement_minor, locked_home_minor, locked_home_currency, notes, due_offset_days, handover_time, handover_note, handover_by";
+  "id, title, amount_minor, currency, status, due_on, paid_on, is_estimate, paying_member_id, supplier_id, category, method, protected, tax_included, tax_rate_bp, fees_minor, statement_minor, locked_home_minor, locked_home_currency, notes, due_offset_days, handover_time, handover_note, handover_by, invoice_number";
+
+// Payments matching what the couple typed in the search box: the invoice number, the payment, the
+// supplier or the budget line. Case and accents don't matter; spaces, dashes and slashes in an
+// invoice number don't either, so "inv 2027 014" finds "INV-2027-014".
+export function searchPayments<P extends Payment>(payments: P[], query: string, supplierName: (id: string | null) => string | null): P[] {
+  const fold = (s: string) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const q = fold(query).trim();
+  if (!q) return payments;
+  const compact = (s: string) => fold(s).replace(/[\s\-/#._]+/g, "");
+  const qc = compact(q);
+  return payments.filter((p) => {
+    if (p.invoice_number && qc && compact(p.invoice_number).includes(qc)) return true;
+    return [p.title, supplierName(p.supplier_id) ?? "", p.category ?? ""].some((t) => fold(t).includes(q));
+  });
+}
 
 // What a payment is worth in the home currency: locked if paid, today's rate if not. Null while a rate is missing.
 export function homeValue(p: Payment, home: string, book: RateBook, today: string): number | null {

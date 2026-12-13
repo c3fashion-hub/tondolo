@@ -1,14 +1,15 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { EXAMPLE_NOT_SAVED } from "@/lib/example/mode.ts";
 import { Sheet } from "@/components/Sheet";
 import { Button, TextField } from "@/components/ui";
 import { supabaseBrowser } from "@/lib/supabase/client.ts";
 import type { BookingConfirmation, Supplier } from "@/lib/protection.ts";
 
 // Records that the supplier replied "Confirmed", with their words as evidence for the claim pack.
-export function ConfirmedSheet({ open, weddingId, supplier, booking, today, onClose, onDone }: {
-  open: boolean; weddingId: string; supplier: Supplier; booking: BookingConfirmation | null; today: string;
+export function ConfirmedSheet({ open, weddingId, supplier, booking, today, preview = false, onClose, onDone }: {
+  open: boolean; weddingId: string; supplier: Supplier; booking: BookingConfirmation | null; today: string; preview?: boolean;
   onClose: () => void; onDone: () => void;
 }) {
   const [on, setOn] = useState(today);
@@ -18,6 +19,7 @@ export function ConfirmedSheet({ open, weddingId, supplier, booking, today, onCl
 
   async function save(e: FormEvent) {
     e.preventDefault();
+    if (preview) { setError(EXAMPLE_NOT_SAVED); return; }
     setBusy(true);
     const db = supabaseBrowser().from("booking_confirmations");
     const fields = { confirmed_on: on || today, reply_evidence: reply.trim() || null };

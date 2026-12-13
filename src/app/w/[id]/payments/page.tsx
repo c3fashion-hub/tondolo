@@ -23,6 +23,7 @@ export default async function PaymentsPage({ params }: { params: Promise<{ id: s
       today={todayIn()}
       weddingDate={data.wedding.wedding_date}
       destination={data.wedding.destination}
+      names={data.wedding.names}
       checks={data.checks}
       bookings={data.bookings}
     />

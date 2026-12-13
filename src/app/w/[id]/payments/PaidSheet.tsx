@@ -9,8 +9,8 @@ import { PAYMENT_COLUMNS, type Payment } from "@/lib/payments.ts";
 import type { RateBook } from "@/lib/rates.ts";
 
 // Marks a payment as paid. Asks for the statement amount, so the rate and fees can be worked out from it.
-export function PaidSheet({ weddingHome, book, payment, today, onClose, onDone }: {
-  weddingHome: string; book: RateBook; payment: Payment | null; today: string; onClose: () => void; onDone: (change?: { saved?: Payment }) => void;
+export function PaidSheet({ weddingHome, book, payment, today, example = false, onClose, onDone }: {
+  weddingHome: string; book: RateBook; payment: Payment | null; today: string; example?: boolean; onClose: () => void; onDone: (change?: { saved?: Payment }) => void;
 }) {
   const [paidOn, setPaidOn] = useState(today);
   const [statement, setStatement] = useState("");
@@ -28,6 +28,12 @@ export function PaidSheet({ weddingHome, book, payment, today, onClose, onDone }
     if (!payment) return;
     const st = statement.trim() ? parseAmountToMinor(statement, weddingHome) : null;
     if (statement.trim() && !st) { setError("Enter the amount from your statement, or leave it blank."); return; }
+    if (example) {
+      const on = paidOn || today;
+      const home = foreign ? st ?? book.convert(payment.amount_minor, payment.currency, weddingHome, on) : payment.amount_minor;
+      onDone({ saved: { ...payment, status: "paid", paid_on: on, statement_minor: foreign ? st : null, locked_home_minor: home, locked_home_currency: home === null ? null : weddingHome } });
+      return;
+    }
     setBusy(true);
     const { data, error } = await supabaseBrowser().from("payments")
       .update({ status: "paid", paid_on: paidOn || today, statement_minor: foreign ? st : null }).eq("id", payment.id)

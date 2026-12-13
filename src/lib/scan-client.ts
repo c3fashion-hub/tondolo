@@ -15,6 +15,7 @@ const SHRINK_OVER = 1_500_000;
 export type Mode = "scan" | "contract";
 export type ReadOk = { ok: true; documentId: string; fileName: string; mode: Mode; result: ScanResult | ContractResult; readsLeft: number | null };
 export type ReadFail = { ok: false; documentId: string | null; fileName: string; error: string };
+export type Stage = "uploading" | "reading";
 
 export function safeName(name: string): string {
   const base = name.normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
@@ -37,13 +38,17 @@ async function shrink(file: File): Promise<{ blob: Blob; type: string; name: str
   return { blob, type: "image/jpeg", name: file.name.replace(/\.[^.]+$/, "") + ".jpg" };
 }
 
-// One document: upload it, record it, then read it. Returns what was read, or why not.
-export async function uploadAndRead(weddingId: string, file: File, mode: Mode): Promise<ReadOk | ReadFail> {
+// One document: upload it, record it, then read it. Returns what was read, or why not. Cancelling
+// (the signal) stops waiting at once; the server stops reading too and gives the read back, so a
+// cancelled document never uses up the allowance.
+export async function uploadAndRead(weddingId: string, file: File, mode: Mode, onStage?: (s: Stage) => void, signal?: AbortSignal): Promise<ReadOk | ReadFail> {
   const supabase = supabaseBrowser();
   const fail = (error: string, documentId: string | null = null): ReadFail => ({ ok: false, documentId, fileName: file.name, error });
   const isPdf = file.type === "application/pdf";
   if (!isPdf && !file.type.startsWith("image/")) return fail("unreadable");
   if (isPdf && file.size > MAX_PDF) return fail("too_big");
+  if (signal?.aborted) return fail("cancelled");
+  onStage?.("uploading");
 
   let prepared: { blob: Blob; type: string; name: string };
   try { prepared = isPdf ? { blob: file, type: file.type, name: file.name } : await shrink(file); }
@@ -59,8 +64,11 @@ export async function uploadAndRead(weddingId: string, file: File, mode: Mode): 
     size_bytes: prepared.blob.size, kind: mode === "contract" ? "contract" : null,
   });
   if (row.error) { await supabase.storage.from("documents").remove([path]); return fail("network"); }
+  if (signal?.aborted) { await discardDocument(documentId); return fail("cancelled", documentId); }
 
-  const { data, error } = await supabase.functions.invoke("read-document", { body: { document_id: documentId, mode } });
+  onStage?.("reading");
+  const { data, error } = await supabase.functions.invoke("read-document", { body: { document_id: documentId, mode }, signal });
+  if (signal?.aborted) { await discardDocument(documentId); return fail("cancelled", documentId); }
   if (error) {
     let code = "network";
     if (error instanceof FunctionsHttpError) {
@@ -71,13 +79,14 @@ export async function uploadAndRead(weddingId: string, file: File, mode: Mode): 
   return { ok: true, documentId, fileName: prepared.name, mode, result: data.result, readsLeft: data.reads_left ?? null };
 }
 
-// Reads several documents, three at a time, reporting each as it finishes.
-export async function readAll(weddingId: string, files: File[], mode: Mode, onEach: (i: number, r: ReadOk | ReadFail) => void) {
+// Reads several documents, three at a time, reporting each stage and each result as it comes.
+export async function readAll(weddingId: string, files: File[], mode: Mode, onEach: (i: number, r: ReadOk | ReadFail) => void,
+  onStage?: (i: number, s: Stage) => void, signal?: AbortSignal) {
   let next = 0;
   const worker = async () => {
     while (next < files.length) {
       const i = next++;
-      onEach(i, await uploadAndRead(weddingId, files[i], mode));
+      onEach(i, await uploadAndRead(weddingId, files[i], mode, (s) => onStage?.(i, s), signal));
     }
   };
   await Promise.all([worker(), worker(), worker()]);

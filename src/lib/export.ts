@@ -47,12 +47,12 @@ export function exportSheets(x: ExportInput): Sheet[] {
   ] };
 
   const payments: Sheet = { name: "Payments", rows: [
-    ["Payment", "Supplier", "Budget line", "Status", "Amount", "Currency", `Value in ${x.home}`, "Value basis", "Due", "Paid on",
+    ["Payment", "Supplier", "Invoice number", "Budget line", "Status", "Amount", "Currency", `Value in ${x.home}`, "Value basis", "Due", "Paid on",
       "How paid", "Protected", "Statement amount", "Fees", "Tax included", "Tax rate %", "Notes"],
     ...x.payments.map((p): Cell[] => {
       const v = homeValue(p, x.home, x.book, x.today);
       return [
-        p.title, supplierName(p.supplier_id), p.category ?? "", status(p), decimal(p.amount_minor, p.currency), p.currency,
+        p.title, supplierName(p.supplier_id), p.invoice_number ?? "", p.category ?? "", status(p), decimal(p.amount_minor, p.currency), p.currency,
         v === null ? "" : decimal(v, x.home), basis(p), p.due_on ?? "", p.paid_on ?? "",
         p.method ? METHOD_LABEL[p.method] : "", PROTECTED[p.protected],
         p.statement_minor !== null ? decimal(p.statement_minor, x.home) : "", p.fees_minor !== null ? decimal(p.fees_minor, x.home) : "",

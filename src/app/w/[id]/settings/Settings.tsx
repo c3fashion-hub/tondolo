@@ -110,7 +110,7 @@ export function Settings({ wedding, me, members, myEmail, rights, checkin, email
         ) : null}
       </section>
 
-      <section className={styles.section} aria-labelledby="emails-h">
+      <section id="emails" className={styles.section} aria-labelledby="emails-h">
         <h2 id="emails-h" className="tn-heading">Your emails</h2>
         <EmailChoices weddingId={wedding.id} email={myEmail} reminders={emails.reminders} weekly={emails.weekly} family={me.role === "family"} preview={preview} />
       </section>

@@ -24,6 +24,8 @@ export const SCAN_SCHEMA = obj({
   document_kind: { type: "string", enum: ["quote", "invoice", "receipt", "contract", "other"] },
   language: str,
   supplier: obj({ name: nullable(str), legal_name: nullable(str), tax_number: nullable(str), email: nullable(str), phone: nullable(str), country: nullable(str) }),
+  invoice_number: nullable(str),
+  billed_to: obj({ names: nullable(str), venue: nullable(str), event_date: nullable(str) }),
   currency: nullable(str),
   total: nullable(str),
   tax: TAX,
@@ -62,6 +64,8 @@ How to answer:
 - readable: false if the image or PDF can't be read, or isn't a quote, invoice, receipt or contract; say why in problem, in one short plain-English sentence. Otherwise problem is null.
 - language: the document's language in English, for example "Portuguese".
 - supplier: as printed. Leave anything not printed as null.
+- invoice_number: the invoice, quote or receipt number exactly as printed (for example "INV-2027-014" or "0042/2026"), without words like "Invoice no." in front. null if none is printed.
+- billed_to: who the document is addressed or billed to, and the event it's for, as printed. names: the customer's names, for example "Jade Mensah & Daniel Clarke". venue: the venue or place of the event, for example "The Willowmere Estate, Kent". event_date: the event or wedding date as YYYY-MM-DD. Leave any of them null if not printed; never use the supplier's own details here.
 - currency: the ISO 4217 code of the currency the amounts are in, for example "EUR", "MAD", "GBP".
 - Amounts: copy them exactly as printed, written as a plain decimal with a dot and no thousands separators or currency symbol, for example "7800.00" for "7.800,00 €". Never convert currencies and never round.
 - total: the document's grand total, as printed, or null.
@@ -101,9 +105,11 @@ export const CONTRACT_PROMPT = "Check this contract against the clause list and 
 
 export type Tax = { status: "included" | "not_included" | "not_shown"; rate_percent: string | null; wording: string | null };
 export type ScanPayment = { label: string; amount: string; due_date: string | null; status: "paid" | "due" | "unknown"; paid_date: string | null };
+export type BilledTo = { names: string | null; venue: string | null; event_date: string | null };
 export type ScanResult = {
   readable: boolean; problem: string | null; document_kind: "quote" | "invoice" | "receipt" | "contract" | "other"; language: string;
   supplier: { name: string | null; legal_name: string | null; tax_number: string | null; email: string | null; phone: string | null; country: string | null };
+  invoice_number: string | null; billed_to: BilledTo;
   currency: string | null; total: string | null; tax: Tax; category: string | null; payments: ScanPayment[];
 };
 export type Clause = { state: "present" | "incomplete" | "missing"; evidence: string | null };
@@ -121,8 +127,20 @@ const isDate = (d: unknown) => typeof d === "string" && DATE.test(d) && !Number.
 // right. Anything doubtful is cleared rather than passed on, so the couple fills it in themselves.
 export function cleanScan(r: ScanResult): ScanResult {
   const currency = r.currency && /^[A-Z]{3}$/.test(r.currency.trim().toUpperCase()) ? r.currency.trim().toUpperCase() : null;
+  const text = (v: unknown, n: number) => (typeof v === "string" && v.trim() ? v.replace(/\s+/g, " ").trim().slice(0, n) : null);
+  // The number as printed, without a leading label ("Invoice no. 0042" → "0042"). Only whole words
+  // followed by a space, a colon or a number sign are taken off, so "INV-2027-014" stays as it is.
+  const number = text(r.invoice_number, 60)
+    ?.replace(/^(invoice|factura|fatura|facture|rechnung|receipt|quote)(\s+(no\.?|n[º°]\.?|number))?\s*[:#]?\s+(?=\S)/i, "")
+    .replace(/^(no\.|n[º°]\.?|#)\s*(?=\S)/i, "") ?? null;
   return {
     ...r,
+    invoice_number: number && /[0-9A-Za-z]/.test(number) ? number : null,
+    billed_to: {
+      names: text(r.billed_to?.names, 120),
+      venue: text(r.billed_to?.venue, 160),
+      event_date: isDate(r.billed_to?.event_date) ? r.billed_to!.event_date : null,
+    },
     currency,
     total: r.total && AMOUNT.test(r.total.trim()) ? r.total.trim() : null,
     tax: { ...r.tax, rate_percent: r.tax.rate_percent && /^\d{1,2}([.,]\d{1,2})?$/.test(r.tax.rate_percent.trim()) ? r.tax.rate_percent.trim().replace(",", ".") : null },

@@ -21,3 +21,4 @@ textarea.tn-input { padding: 10px 12px; min-height: 88px; }
 .calLink { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 600; color: var(--raspberry-ink); text-underline-offset: 3px; }
 .flash { margin: 0; font-size: 15px; font-weight: 600; color: var(--ink); }
 .flash:empty { display: none; }
+.search { gap: 4px; }

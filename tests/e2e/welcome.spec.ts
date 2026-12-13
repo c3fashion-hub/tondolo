@@ -22,7 +22,7 @@ test("shows the welcome and setup screen as designed", async ({ page }) => {
   await expect(page.getByLabel("Which currency do you pay from?")).toHaveValue("GBP");
   await expect(page.getByRole("checkbox")).toBeChecked();
   await expect(page.getByRole("button", { name: "Start my budget" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Explore an example wedding" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Look around an example wedding (no email needed)" })).toHaveAttribute("href", "/w/example");
   await expect(page.getByText("Tondolo helps you organise your wedding money. Always check amounts, dates and details against your contracts, invoices and bank statements before you pay.")).toBeVisible();
 });
 

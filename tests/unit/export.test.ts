@@ -58,10 +58,13 @@ test("the couple's spreadsheet has every payment in both currencies, plus budget
   const pay = sheets[1].rows;
   assert.equal(pay.length, PAYMENTS.length + 1);
   const caterer = pay.find((r) => r[0] === "Caterer – deposit 30%")!;
-  assert.deepEqual(caterer.slice(0, 10), ["Caterer – deposit 30%", "Sabores do Douro", "Catering", "To pay", { n: "3360.00" }, "EUR", { n: "2889.60" }, "Today's rate (a guide)", "2026-10-23", ""]);
+  assert.equal(pay[0][2], "Invoice number");
+  assert.deepEqual(caterer.slice(0, 11), ["Caterer – deposit 30%", "Sabores do Douro", "", "Catering", "To pay", { n: "3360.00" }, "EUR", { n: "2889.60" }, "Today's rate (a guide)", "2026-10-23", ""]);
   const venue = pay.find((r) => r[0] === "Venue hire – deposit 30%")!;
-  assert.deepEqual([venue[3], venue[6], venue[7], venue[14], venue[15]], ["Paid", { n: "7000.00" }, "From your statement", "No", { n: "23" }]);
-  assert.equal(pay.find((r) => r[0] === "DJ and sound – deposit")![3], "Estimate");
+  assert.deepEqual([venue[4], venue[7], venue[8], venue[15], venue[16]], ["Paid", { n: "7000.00" }, "From your statement", "No", { n: "23" }]);
+  assert.equal(pay.find((r) => r[0] === "DJ and sound – deposit")![4], "Estimate");
+  const numbered = exportSheets({ ...input, payments: input.payments.map((p) => (p.title === "Caterer – deposit 30%" ? { ...p, invoice_number: "SD-0042" } : p)) });
+  assert.equal(numbered[1].rows.find((r) => r[0] === "Caterer – deposit 30%")![2], "SD-0042");
 });
 
 test("family get only their own payments' sheet and People; no budget, suppliers or notes", () => {

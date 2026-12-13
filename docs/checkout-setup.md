@@ -25,8 +25,17 @@ The webhook is how Stripe tells Tondolo a payment went through, even if the buye
 Until the webhook is set, the return page still unlocks the wedding (it checks the payment with
 Stripe directly); the webhook covers anyone who closes the page early.
 
-## 2. The name on card statements
-Stripe → **Settings → Business → Public details**: set the statement descriptor to `TONDOLO`.
+## 2. The name buyers see: Tondolo, never another business
+In the user test (1 December 2026) the Stripe checkout page and tab said **"La Jet Fete"**, because
+the Stripe account's public business name is La Jet Fête's. A buyer may think they're paying the
+wrong company. The name comes from the Stripe account, not from Tondolo's code, so fix it in Stripe:
+- Best: give Tondolo **its own Stripe account** (Stripe dashboard → account menu → **New account**),
+  so its name, branding, payouts and Managed Payments set-up are separate from La Jet Fête's. Then put
+  that account's `sk_test_` key in `STRIPE_SECRET_KEY` and make its webhook (step 1) again.
+- Or, if one account must sell both: **Settings → Business → Public details**: set the public business
+  name to `Tondolo` and the statement descriptor to `TONDOLO`, and under **Settings → Branding** set
+  Tondolo's icon and colours. This changes the name for every La Jet Fête payment too.
+Which to choose is Mags's decision. Check a test checkout afterwards: the page and tab should say Tondolo.
 
 ## 3. Try it
 Open a wedding as its owner → Payments → **Unlock Tondolo** → Pay. On Stripe's page use card

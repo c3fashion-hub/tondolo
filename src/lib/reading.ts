@@ -106,5 +106,38 @@ export const READ_ERRORS: Record<string, string> = {
   not_found: "We couldn't find that document. Try uploading it again.",
   signed_out: "Sign in again, then try once more.",
   network: "We couldn't reach the server. Check your connection and try again.",
+  cancelled: "Cancelled. It doesn't count towards your scans.",
 };
 export const readError = (code: string | undefined) => READ_ERRORS[code ?? ""] ?? READ_ERRORS.busy;
+
+// ---------------------------------------------------------------- is this the right wedding?
+
+export type WeddingFacts = { names: string | null; people: string[]; destination: string | null; weddingDate: string; suppliers: string[] };
+
+// Words that say nothing about who or where: titles, joiners and common place words.
+const FILLER = new Set(["and", "the", "mr", "mrs", "ms", "miss", "mx", "dr", "family", "wedding", "of", "de", "da", "do", "du", "la", "le", "el", "y", "e", "et", "und", "estate", "hall", "house", "hotel", "venue", "manor", "farm", "barn", "garden", "gardens", "road", "street", "lane", "england", "scotland", "wales", "uk", "united", "kingdom"]);
+export const nameWords = (s: string | null | undefined): Set<string> => new Set(
+  (s ?? "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 3 && !FILLER.has(w)),
+);
+const overlaps = (a: Set<string>, b: Set<string>) => [...a].some((w) => b.has(w));
+const longDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+
+// Compares who an invoice is billed to, and the event it's for, with this wedding. Returns a gentle
+// question when something clearly doesn't match, or null. Only clear differences count: nothing is
+// flagged when the document or the wedding leaves a detail out, and a venue is fine if it shares a
+// word with the destination, a supplier, or the couple's names.
+export function weddingMismatch(billed: ScanResult["billed_to"] | undefined, w: WeddingFacts): string | null {
+  if (!billed) return null;
+  const reasons: string[] = [];
+  const billedNames = nameWords(billed.names);
+  const ours = new Set([...nameWords(w.names), ...w.people.flatMap((p) => [...nameWords(p)])]);
+  if (billedNames.size && ours.size && !overlaps(billedNames, ours)) reasons.push(`billed to ${billed.names}`);
+  const venue = nameWords(billed.venue);
+  const places = new Set([...nameWords(w.destination), ...w.suppliers.flatMap((s) => [...nameWords(s)]), ...ours]);
+  if (venue.size && nameWords(w.destination).size && !overlaps(venue, places)) reasons.push(`for ${billed.venue}`);
+  if (billed.event_date && billed.event_date !== w.weddingDate) reasons.push(`for an event on ${longDate(billed.event_date)}`);
+  if (!reasons.length) return null;
+  const yours = [w.names ? `${w.names}'s wedding` : "your wedding", w.destination ? `in ${w.destination}` : null, `on ${longDate(w.weddingDate)}`].filter(Boolean).join(" ");
+  const list = reasons.length === 1 ? reasons[0] : `${reasons.slice(0, -1).join(", ")} and ${reasons[reasons.length - 1]}`;
+  return `This document looks like it's ${list}. This is ${yours}. Is it the right wedding?`;
+}

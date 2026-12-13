@@ -20,6 +20,7 @@ import {
 import styles from "@/app/w/[id]/shell.module.css";
 
 // Local preview of the money screens with the example wedding. Never served on the live site.
+// ?screen=scan&id=other shows an invoice billed to a different wedding.
 // ?screen=overview | first | health | budget | cash | scan | contract | settings | notes | briefing | unlock | supplier&id=s-rita, or payments by default.
 // Add &free=1 to see the example wedding on the free plan, with the paid edge locked. The upgrade
 // screen takes &feature=<a locked feature> and &price=full (after the 200 founding places).
@@ -32,10 +33,10 @@ export default async function MoneyPreview({ searchParams }: { searchParams: Pro
   };
   const paid = free !== "1";
   let view;
-  if (screen === "overview") view = <OverviewView {...common} names="Ade & Sam" couple unlocked={paid} preview />;
+  if (screen === "overview") view = <OverviewView {...common} names="Ade & Sam" couple unlocked={paid} preview reminders={REMINDERS} emails />;
   else if (screen === "first") view = <OverviewView {...common} names="Ade & Sam" couple payments={[]} />;
   else if (screen === "health") view = <HealthView {...common} />;
-  else if (screen === "scan" || screen === "contract") view = <ScanPreview mode={screen} />;
+  else if (screen === "scan" || screen === "contract") view = <ScanPreview mode={screen} other={id === "other"} />;
   else if (screen === "settings") {
     const wedding = { id: "example", home_currency: "GBP", wedding_date: WEDDING_DATE, destination: DESTINATION, names: "Ade & Sam", rough_budget_minor: 5_800_000, starter_used: true, unlocked_at: paid ? "2026-10-01" : null };
     const members = PEOPLE.map((m) => ({ id: m.id, user_id: m.id, role: m.role, status: "active" as const, display_name: m.name, invite_email: null, invite_expires_at: null, payer_currency: m.payer_currency }));

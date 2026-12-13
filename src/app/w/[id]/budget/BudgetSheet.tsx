@@ -7,6 +7,7 @@ import { supabaseBrowser } from "@/lib/supabase/client.ts";
 import { GROUPS } from "@/lib/categories.ts";
 import { minorToInput, parseAmountToMinor } from "@/lib/money.ts";
 import type { BudgetGroup } from "@/lib/payments.ts";
+import { EXAMPLE_NOT_SAVED, isExample } from "@/lib/example/mode.ts";
 
 // Edit the budget for each line in a group, or add a new line.
 export function BudgetSheet({ weddingId, home, target, budgets, onClose, onDone }: {
@@ -33,6 +34,7 @@ export function BudgetSheet({ weddingId, home, target, budgets, onClose, onDone 
       if (amount === null) { setError(`Check the amount for ${category}.`); return; }
       if (amount !== current(category) || isNew) rows.push({ wedding_id: weddingId, category, amount_minor: amount });
     }
+    if (isExample(weddingId)) { setError(EXAMPLE_NOT_SAVED); return; }
     setBusy(true);
     const { error } = rows.length ? await supabaseBrowser().from("budgets").upsert(rows, { onConflict: "wedding_id,category" }) : { error: null };
     setBusy(false);
