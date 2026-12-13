@@ -51,6 +51,10 @@ test("asks for an email to save the wedding", async ({ page }) => {
   await expect(page).toHaveURL("/save");
   await expect(page.getByRole("heading", { level: 1, name: "Save your wedding" })).toBeVisible();
   await expect(page.getByLabel("Your email")).toBeVisible();
+  // Or no email at all: a guest wedding on this phone, with the risk said plainly.
+  const guest = page.getByRole("region", { name: "Or carry on without an email" });
+  await expect(guest).toContainText("If you clear your browser or lose your phone, it can't be got back.");
+  await expect(guest.getByRole("button", { name: "Carry on without an email" })).toBeVisible();
   const draft = await page.evaluate(() => localStorage.getItem("tondolo.setupDraft.v1"));
   expect(JSON.parse(draft!)).toMatchObject({ weddingDate: "2027-06-26", destination: "Porto, Portugal", names: "Ade & Sam", roughBudgetMinor: 5_800_000 });
 });

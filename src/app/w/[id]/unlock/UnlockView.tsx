@@ -9,11 +9,12 @@ import { Mark, Wordmark } from "@/components/ui/Logo";
 import { supabaseBrowser } from "@/lib/supabase/client.ts";
 import { FOUNDING_PLACES, PRICE_CURRENCIES, PROMISE_WORDS, TEST_MODE, checkoutError, priceText, type PriceCurrency, type PriceTier } from "@/lib/billing.ts";
 import { FEATURES, FREE_FOR_EVERYONE, FULL_APP_ADDS, FULL_APP_LABEL, type Feature } from "@/lib/plan.ts";
+import { keepPath } from "@/lib/guest.ts";
 import styles from "./unlock.module.css";
 
 export type UnlockProps = {
   weddingId: string; owner: boolean; unlocked: boolean; currency: PriceCurrency; tier: PriceTier; placesLeft: number;
-  feature: Feature | null; sessionId: string | null; cancelled: boolean; preview?: boolean;
+  feature: Feature | null; sessionId: string | null; cancelled: boolean; preview?: boolean; guest?: boolean;
 };
 
 const CURRENCY_LABEL: Record<PriceCurrency, string> = { GBP: "Pounds", USD: "Dollars", EUR: "Euros" };
@@ -142,7 +143,12 @@ export function UnlockView(props: UnlockProps) {
       {props.cancelled ? <p className={styles.small} role="status">You didn&rsquo;t pay, and nothing has changed. You can pay whenever you&rsquo;re ready.</p> : null}
       {error ? <p className="tn-field-error" role="alert">{error}</p> : null}
       <div className={styles.bottom}>
-        {props.owner ? (
+        {props.guest ? (
+          <>
+            <p className={styles.lead}>Add your email first, so your receipt and the full app are kept safe.</p>
+            <Link href={keepPath(weddingId)} className={buttonClass({ block: true })}>Add your email</Link>
+          </>
+        ) : props.owner ? (
           <Button block onClick={pay} disabled={busy}>{busy ? "Opening secure checkout…" : `Pay ${price}`}</Button>
         ) : (
           <p className={styles.lead}>Only the person who set up this wedding can pay for it. Ask them to open this page.</p>

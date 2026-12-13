@@ -81,3 +81,19 @@ test("Settings on a paid wedding: the plan and the promise, claimed in the coupl
   await expect(sheet.getByRole("status")).toContainText("We’ve got your claim and will reply by email");
   expect((await axe(page)).violations).toEqual([]);
 });
+
+test("a wedding set up without an email: a note on every screen, and invites and paying wait for an email", async ({ page }) => {
+  await page.goto("/dev/money?screen=settings&guest=1");
+  const note = page.getByRole("complementary", { name: "Your wedding isn't kept yet" });
+  await expect(note).toContainText("Your wedding is only on this phone.");
+  await expect(note.getByRole("link", { name: "Add your email" })).toHaveAttribute("href", "/w/example/keep");
+  await expect(page.getByRole("button", { name: "Invite someone" })).toHaveCount(0);
+  await expect(page.getByText("Add your email first, then you can invite your partner.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0); // it would lose the wedding
+  expect((await axe(page)).violations).toEqual([]);
+
+  await page.goto("/dev/money?screen=unlock&guest=1");
+  await expect(page.getByRole("button", { name: /^Pay / })).toHaveCount(0);
+  await expect(page.getByText("Add your email first, so your receipt and the full app are kept safe.")).toBeVisible();
+  expect((await axe(page)).violations).toEqual([]);
+});

@@ -3,16 +3,19 @@
 import { useState, type FormEvent } from "react";
 import { Button, TextField } from "@/components/ui";
 import { supabaseBrowser } from "@/lib/supabase/client.ts";
+import { addEmailError } from "@/lib/guest.ts";
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 // Step 1: email. Step 2: a 6-digit code (or tap the link in the email).
 // The code matters for the home-screen app on iPhone, where email links open in Safari instead.
-export function EmailSignIn({ next, submitLabel, emailHint, onSignedIn }: {
+// "add-email" gives a guest (signed in without an email) an email, keeping their wedding.
+export function EmailSignIn({ next, submitLabel, emailHint, onSignedIn, mode = "sign-in" }: {
   next: string;
   submitLabel: string;
   emailHint?: string;
   onSignedIn: () => void | Promise<void>;
+  mode?: "sign-in" | "add-email";
 }) {
   const [step, setStep] = useState<"email" | "code">("email");
   const [email, setEmail] = useState("");
@@ -25,12 +28,12 @@ export function EmailSignIn({ next, submitLabel, emailHint, onSignedIn }: {
     if (!EMAIL.test(value)) { setError("Enter your email address, like name@example.com."); return; }
     setBusy(true); setError(undefined);
     const confirmUrl = `${window.location.origin}/auth/confirm?next=${encodeURIComponent(next)}`;
-    const { error } = await supabaseBrowser().auth.signInWithOtp({ email: value, options: { shouldCreateUser: true, emailRedirectTo: confirmUrl } });
+    const auth = supabaseBrowser().auth;
+    const { error } = mode === "add-email"
+      ? await auth.updateUser({ email: value }, { emailRedirectTo: confirmUrl })
+      : await auth.signInWithOtp({ email: value, options: { shouldCreateUser: true, emailRedirectTo: confirmUrl } });
     setBusy(false);
-    if (error) {
-      setError(error.status === 429 ? "We've just sent you an email. Wait a minute, then try again." : "We couldn't send the email just now. Check the address and try again.");
-      return;
-    }
+    if (error) { setError(addEmailError(error.code, error.status)); return; }
     setEmail(value);
     setStep("code");
   }
@@ -40,7 +43,7 @@ export function EmailSignIn({ next, submitLabel, emailHint, onSignedIn }: {
     const token = String(new FormData(e.currentTarget).get("code") ?? "").replace(/\D/g, "");
     if (token.length < 6) { setError("Enter the code from the email."); return; }
     setBusy(true); setError(undefined);
-    const { error } = await supabaseBrowser().auth.verifyOtp({ email, token, type: "email" });
+    const { error } = await supabaseBrowser().auth.verifyOtp({ email, token, type: mode === "add-email" ? "email_change" : "email" });
     if (error) { setBusy(false); setError("That code didn't work. Check it, or ask for a new one."); return; }
     await onSignedIn();
   }

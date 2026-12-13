@@ -15,6 +15,7 @@ const ORDER: Invitable[] = ["partner", "planner", "family"];
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 export function inviteError(message: string, email: string): string {
+  if (message.includes("add_email")) return "Add your email first, then you can invite people.";
   if (message.includes("locked")) return "Planners and family come with the full app.";
   if (message.includes("seat_full")) return "That place is already taken. Remove someone first, or choose another role.";
   if (message.includes("already_member")) return `${email} is already in your wedding.`;
