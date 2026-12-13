@@ -10,6 +10,7 @@ import { formatLongDate, formatShortDate } from "@/lib/dates.ts";
 import type { Member, Wedding } from "@/lib/wedding.ts";
 import { InviteSheet } from "./InviteSheet";
 import { MemberSheet } from "./MemberSheet";
+import { NameSheet } from "./NameSheet";
 import { WeddingSheet } from "./WeddingSheet";
 import { CheckinSheet } from "./CheckinSheet";
 import { EmailChoices } from "./EmailChoices";
@@ -32,7 +33,7 @@ export function Settings({ wedding, me, members, myEmail, rights, checkin, email
   // The promise: the owner (who paid) can claim from the purchase until 30 days after the wedding.
   const canClaim = me.role === "owner" && promiseOpen(paid, wedding.wedding_date, today);
   const router = useRouter();
-  const [sheet, setSheet] = useState<{ kind: "invite" } | { kind: "member"; member: Member } | { kind: "wedding" } | { kind: "checkin" } | { kind: "delete" } | { kind: "promise" } | null>(null);
+  const [sheet, setSheet] = useState<{ kind: "invite" } | { kind: "member"; member: Member } | { kind: "wedding" } | { kind: "checkin" } | { kind: "delete" } | { kind: "promise" } | { kind: "name" } | null>(null);
   const close = () => setSheet(null);
   const done = () => { setSheet(null); router.refresh(); };
   const cur = currency(wedding.home_currency);
@@ -57,11 +58,13 @@ export function Settings({ wedding, me, members, myEmail, rights, checkin, email
                 {m.status === "invited" ? <span><StatusChip tone="due">Invited</StatusChip></span> : null}
                 <b>{m.display_name}{m.id === me.id ? " (you)" : ""}</b>
                 <span className="tn-small tn-muted">
-                  {ROLE_LABEL[m.role]} · {ROLE_SUMMARY[m.role]}
+                  {m.role === "owner" ? "Owner, the account holder" : ROLE_LABEL[m.role]} · {ROLE_SUMMARY[m.role]}
                   {m.status === "invited" && m.invite_expires_at ? ` · invite to ${m.invite_email}, open until ${formatShortDate(m.invite_expires_at.slice(0, 10))}` : ""}
                 </span>
               </span>
-              {rights.managePeople && m.role !== "owner" ? (
+              {m.id === me.id && rights.managePeople ? (
+                <Button variant="link" size="sm" onClick={() => setSheet({ kind: "name" })} aria-label="Change your name">Change name</Button>
+              ) : rights.managePeople && m.role !== "owner" ? (
                 <Button variant="link" size="sm" onClick={() => setSheet({ kind: "member", member: m })} aria-label={`Change ${m.display_name}`}>Change</Button>
               ) : null}
             </li>
@@ -128,6 +131,7 @@ export function Settings({ wedding, me, members, myEmail, rights, checkin, email
 
       <InviteSheet open={sheet?.kind === "invite"} weddingId={wedding.id} members={members} unlocked={paid} onClose={close} onInvited={() => router.refresh()} preview={preview} />
       {canClaim ? <PromiseSheet open={sheet?.kind === "promise"} weddingId={wedding.id} email={myEmail} onClose={close} preview={preview} /> : null}
+      {rights.managePeople ? <NameSheet me={me} open={sheet?.kind === "name"} onClose={close} onDone={done} preview={preview} /> : null}
       <MemberSheet member={sheet?.kind === "member" ? sheet.member : null} members={members} onClose={close} onDone={done} />
       {sheet?.kind === "checkin" ? <CheckinSheet open weddingId={wedding.id} checkin={checkin} onClose={close} onDone={done} /> : null}
       <WeddingSheet open={sheet?.kind === "wedding"} wedding={wedding} onClose={close} onDone={done} />

@@ -5,12 +5,12 @@ import { Sheet } from "@/components/Sheet";
 import { Button, TextField } from "@/components/ui";
 import { supabaseBrowser } from "@/lib/supabase/client.ts";
 import { formatMinor, parseAmountToMinor } from "@/lib/money.ts";
-import type { Payment } from "@/lib/payments.ts";
+import { PAYMENT_COLUMNS, type Payment } from "@/lib/payments.ts";
 import type { RateBook } from "@/lib/rates.ts";
 
 // Marks a payment as paid. Asks for the statement amount, so the rate and fees can be worked out from it.
 export function PaidSheet({ weddingHome, book, payment, today, onClose, onDone }: {
-  weddingHome: string; book: RateBook; payment: Payment | null; today: string; onClose: () => void; onDone: () => void;
+  weddingHome: string; book: RateBook; payment: Payment | null; today: string; onClose: () => void; onDone: (change?: { saved?: Payment }) => void;
 }) {
   const [paidOn, setPaidOn] = useState(today);
   const [statement, setStatement] = useState("");
@@ -29,11 +29,12 @@ export function PaidSheet({ weddingHome, book, payment, today, onClose, onDone }
     const st = statement.trim() ? parseAmountToMinor(statement, weddingHome) : null;
     if (statement.trim() && !st) { setError("Enter the amount from your statement, or leave it blank."); return; }
     setBusy(true);
-    const { error } = await supabaseBrowser().from("payments")
-      .update({ status: "paid", paid_on: paidOn || today, statement_minor: foreign ? st : null }).eq("id", payment.id);
+    const { data, error } = await supabaseBrowser().from("payments")
+      .update({ status: "paid", paid_on: paidOn || today, statement_minor: foreign ? st : null }).eq("id", payment.id)
+      .select(PAYMENT_COLUMNS).maybeSingle();
     setBusy(false);
-    if (error) { setError("We couldn't save that just now. Try again."); return; }
-    onDone();
+    if (error || !data) { setError("We couldn't save that just now. Try again."); return; }
+    onDone({ saved: data as unknown as Payment });
   }
 
   return (

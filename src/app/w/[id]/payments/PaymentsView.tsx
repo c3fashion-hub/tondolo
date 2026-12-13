@@ -21,7 +21,8 @@ import Link from "next/link";
 import { useEffect } from "react";
 import { ScanSheet } from "@/components/scan/ScanSheet";
 import type { Mode } from "@/lib/scan-client.ts";
-import { PaymentSheet } from "./PaymentSheet";
+import { PaymentSheet, type PaymentChange } from "./PaymentSheet";
+import { supplierNameFrom } from "@/lib/suppliers.ts";
 import { PaidSheet } from "./PaidSheet";
 import styles from "./payments.module.css";
 
@@ -34,7 +35,13 @@ export type ViewProps = {
 
 
 export function PaymentsView(props: ViewProps) {
-  const { payments, home, today, people, unlocked } = props;
+  const { home, today, people, unlocked } = props;
+  // What's on screen: the server's rows, plus anything just saved here until the refresh brings it.
+  const [payments, setPayments] = useState(props.payments);
+  useEffect(() => setPayments(props.payments), [props.payments]);
+  const [suppliers, setSuppliers] = useState(props.suppliers);
+  useEffect(() => setSuppliers(props.suppliers), [props.suppliers]);
+  const [flash, setFlash] = useState("");
   const router = useRouter();
   const book = useMemo(() => new RateBook(props.rates), [props.rates]);
   const [editing, setEditing] = useState<Payment | "new" | null>(null);
@@ -47,17 +54,34 @@ export function PaymentsView(props: ViewProps) {
       if (unlocked) setScanning("scan"); else router.replace(unlockHref(props.weddingId, "scan", props.preview));
     }
   }, [props.seeAll, unlocked, props.weddingId, props.preview, router]);
-  const done = () => { setEditing(null); setPaying(null); setSafely(null); router.refresh(); };
+  const done = (change?: PaymentChange) => {
+    setEditing(null); setPaying(null); setSafely(null);
+    if (change?.saved) {
+      const saved = change.saved;
+      setPayments((ps) => (ps.some((p) => p.id === saved.id) ? ps.map((p) => (p.id === saved.id ? saved : p)) : [...ps, saved]));
+      // A supplier the save just created shows under Your suppliers straight away too.
+      if (saved.supplier_id && !suppliers.some((s) => s.id === saved.supplier_id)) {
+        const name = supplierNameFrom(saved.title);
+        if (name) setSuppliers((ss) => [...ss, { id: saved.supplier_id!, name }]);
+      }
+      setFlash(`Saved: ${saved.title}, ${formatMinor(saved.amount_minor, saved.currency)}${saved.status === "paid" ? ", paid" : saved.due_on ? `, due ${formatShortDate(saved.due_on)}` : ""}.`);
+    } else if (change?.removed) {
+      const gone = payments.find((p) => p.id === change.removed);
+      setPayments((ps) => ps.filter((p) => p.id !== change.removed));
+      setFlash(gone ? `Deleted: ${gone.title}.` : "Deleted.");
+    }
+    router.refresh();
+  };
 
   const real = payments.filter((p) => !p.is_estimate);
   const upcoming = real.filter((p) => p.status === "due").sort((a, b) => (a.due_on ?? "9999").localeCompare(b.due_on ?? "9999"));
   const planned = payments.filter((p) => p.is_estimate).sort((a, b) => (a.due_on ?? "9999").localeCompare(b.due_on ?? "9999"));
   const paid = real.filter((p) => p.status === "paid").sort((a, b) => (b.paid_on ?? "").localeCompare(a.paid_on ?? ""));
   const protections = props.seeAll
-    ? props.suppliers.map((s) => protectionFor(s, payments, props.checks, props.bookings, props.weddingDate, home, book, today)).filter((s) => s.committed > 0)
+    ? suppliers.map((s) => protectionFor(s, payments, props.checks, props.bookings, props.weddingDate, home, book, today)).filter((s) => s.committed > 0)
     : [];
   const cash = props.seeAll ? cashPlan(payments, props.weddingDate) : null;
-  const supplierOf = (p: Payment) => props.suppliers.find((s) => s.id === p.supplier_id) ?? null;
+  const supplierOf = (p: Payment) => suppliers.find((s) => s.id === p.supplier_id) ?? null;
   const protectionOf = (p: Payment) => protections.find((s) => s.supplier.id === p.supplier_id) ?? null;
   const nameOf = (id: string | null) => (id ? people.find((m) => m.id === id)?.name : null);
 
@@ -92,6 +116,7 @@ export function PaymentsView(props: ViewProps) {
   return (
     <>
       <h1 className="tn-title">Payments</h1>
+      <p className={styles.flash} role="status">{flash}</p>
       <RatesNotice />
       <section className={styles.panel}>
         {!props.seeAll ? <p><b>Add each deposit, instalment and balance</b> as its own payment, in the currency the supplier charges.</p> : null}

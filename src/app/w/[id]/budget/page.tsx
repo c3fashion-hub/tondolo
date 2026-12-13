@@ -12,7 +12,7 @@ export default async function BudgetPage({ params }: { params: Promise<{ id: str
   const data = await loadMoney(id);
   if (!can(data.me.role).seeBudget) notFound();
   return (
-    <BudgetView weddingId={id} home={data.wedding.home_currency} names={data.wedding.names}
+    <BudgetView weddingId={id} home={data.wedding.home_currency} names={data.wedding.names} totalBudget={data.wedding.rough_budget_minor}
       payments={data.payments} budgets={data.budgets} people={data.people} rates={data.rates} today={todayIn()} unlocked={data.wedding.unlocked_at !== null} />
   );
 }

@@ -29,7 +29,7 @@ test("the health check lists the four issues in order, then what's going well", 
     "3 costs missing from your budget",
     "DJ and sound – deposit is still an estimate",
   ]);
-  await expect(page.getByText("£2,371 of £9,371 paid is covered")).toBeVisible();
+  await expect(page.getByText("£2,371 of the £9,371 you’ve paid so far is covered")).toBeVisible();
   await expect(page.getByText(/\b(safe|protected)\b/i)).toHaveCount(0);
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
   expect(results.violations).toEqual([]);

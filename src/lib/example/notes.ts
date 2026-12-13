@@ -19,6 +19,12 @@ export function exampleNote(words: string): NoteResult {
       { ...none, type: "reminder", text: "Send Rita your inspiration photos", date: "2026-10-25" },
     ] };
   }
+  if (/venue/.test(w) && /1,?000/.test(w)) {
+    return { supplier_id: "s-quinta", actions: [
+      { ...none, type: "payment_due", supplier_id: "s-quinta", title: "Venue – extra payment", category: "Venue hire", amount: "1000", currency: "GBP", date: "2027-01-31" },
+      { ...none, type: "reminder", text: "Pay Quinta do Rio the extra £1,000", date: "2027-01-24" },
+    ] };
+  }
   return { supplier_id: null, actions: [] };
 }
 

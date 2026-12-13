@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { Button, LockedLink, MicButton, StatusChip } from "@/components/ui";
@@ -22,9 +22,12 @@ export type NotesProps = {
   preview?: boolean;
 };
 
-// Notes: typed, or spoken with the keyboard's microphone. We suggest what to file (a payment made,
-// a detail agreed with a supplier, a reminder); nothing is saved until the couple taps Save note.
-// Only the words are kept, never a recording. Private to the two partners.
+// Notes: typed, or dictated with the phone keyboard's own microphone. We suggest what to file (a
+// payment made or still to pay, a detail agreed with a supplier, a reminder); nothing is saved
+// until the couple taps Save note, and "saved" is only said once every row is back from the
+// database and on screen. Only the words are kept, never a recording. Private to the two partners.
+const NOTE_COLUMNS = "id, words, kind, supplier_id, noted_on";
+type Filed = { ok: true; note?: NoteRow; reminder?: ReminderRow } | { ok: false };
 export function NotesView(props: NotesProps) {
   const { weddingId, today, preview } = props;
   const router = useRouter();
@@ -39,6 +42,13 @@ export function NotesView(props: NotesProps) {
   const [notes, setNotes] = useState(props.notes);
   const [reminders, setReminders] = useState(props.reminders);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [pendingNote, setPendingNote] = useState<string | null>(null); // saved, with suggestions still to file
+  const [justSaved, setJustSaved] = useState<string | null>(null);
+  const [touch, setTouch] = useState(false);
+  useEffect(() => setTouch(navigator.maxTouchPoints > 0), []);
+  // Fresh rows from the server (after a refresh) replace what's on screen.
+  useEffect(() => setNotes(props.notes), [props.notes]);
+  useEffect(() => setReminders(props.reminders), [props.reminders]);
   const fallbackCurrency = usualCurrency(props.payments, props.home);
   const supplierName = (id: string | null) => props.suppliers.find((s) => s.id === id)?.name ?? null;
   const ctx = { suppliers: props.suppliers, payments: props.payments, today, fallbackCurrency };
@@ -69,44 +79,75 @@ export function NotesView(props: NotesProps) {
   }
 
   function reset(message: string) {
-    setWords(""); setResult(null); setTicked([]); setMicHint(""); setSaved(message);
+    setWords(""); setResult(null); setTicked([]); setMicHint(""); setSaved(message); setPendingNote(null);
+  }
+
+  function show(filed: { note?: NoteRow; reminder?: ReminderRow }[]) {
+    const ns = filed.map((f) => f.note).filter((n): n is NoteRow => !!n);
+    const rs = filed.map((f) => f.reminder).filter((r): r is ReminderRow => !!r);
+    if (ns.length) setNotes((n) => [...ns, ...n.filter((x) => !ns.some((y) => y.id === x.id))]);
+    if (rs.length) setReminders((r) => [...r.filter((x) => !rs.some((y) => y.id === x.id)), ...rs].sort((a, b) => a.due_on.localeCompare(b.due_on)));
   }
 
   async function save() {
     const text = words.trim();
     if (!text) { setError("Type or say your note first."); return; }
     const chosen = (result?.actions ?? []).filter((_, i) => ticked[i]);
-    setBusy("saving"); setError("");
-    const message = chosen.length ? `Note saved, with ${chosen.length} ${chosen.length === 1 ? "thing" : "things"} filed.` : "Note saved.";
+    setBusy("saving"); setError(""); setSaved("");
+    const things = (n: number) => `${n} ${n === 1 ? "thing" : "things"}`;
 
     if (preview) {
       const id = `n${Date.now()}`;
-      setNotes((n) => [{ id, words: text, kind: "note", supplier_id: result?.supplier_id ?? null, noted_on: today },
-        ...chosen.filter((a) => a.type === "booking_detail").map((a, i) => ({ id: `${id}-${i}`, words: a.text!, kind: "booking_detail" as const, supplier_id: a.supplier_id, noted_on: today })), ...n]);
-      setReminders((r) => [...r, ...chosen.filter((a) => a.type === "reminder").map((a, i) => ({ id: `${id}-r${i}`, text: a.text!, due_on: a.date!, done: false }))]
-        .sort((a, b) => a.due_on.localeCompare(b.due_on)));
-      setBusy(""); reset(message);
+      const note: NoteRow = { id, words: text, kind: "note", supplier_id: result?.supplier_id ?? null, noted_on: today };
+      show([{ note },
+        ...chosen.filter((a) => a.type === "booking_detail").map((a, i) => ({ note: { id: `${id}-${i}`, words: a.text!, kind: "booking_detail" as const, supplier_id: a.supplier_id, noted_on: today } })),
+        ...chosen.filter((a) => a.type === "reminder").map((a, i) => ({ reminder: { id: `${id}-r${i}`, text: a.text!, due_on: a.date!, done: false } }))]);
+      setBusy(""); setJustSaved(id);
+      reset(chosen.length ? `Saved. Your note is below, with ${things(chosen.length)} filed.` : "Saved. Your note is below.");
       return;
     }
 
     const supabase = supabaseBrowser();
-    const note = await supabase.from("notes").insert({ wedding_id: weddingId, words: text, kind: "note", supplier_id: result?.supplier_id ?? null })
-      .select("id").single();
-    if (note.error) { setBusy(""); setError("We couldn't save your note just now. Try again."); return; }
-    const failed: string[] = [];
-    for (const a of chosen) {
-      if (!(await file(a, note.data.id))) failed.push(actionLabel(a, ctx));
+    // The note itself first (unless it was saved on an earlier try), and only on screen once the
+    // database has it. If it can't be saved, the words stay in the box to try again.
+    let noteId = pendingNote;
+    const filed: { note?: NoteRow; reminder?: ReminderRow }[] = [];
+    if (!noteId) {
+      const note = await supabase.from("notes").insert({ wedding_id: weddingId, words: text, kind: "note", supplier_id: result?.supplier_id ?? null })
+        .select(NOTE_COLUMNS).single();
+      if (note.error || !note.data) {
+        setBusy("");
+        setError("We couldn't save your note just now. It's still in the box: try again.");
+        return;
+      }
+      noteId = note.data.id;
+      filed.push({ note: note.data as NoteRow });
     }
+    const failed: NoteAction[] = [];
+    for (const a of chosen) {
+      const r = await file(a, noteId!);
+      if (r.ok) filed.push(r); else failed.push(a);
+    }
+    show(filed);
     setBusy("");
+    setJustSaved(noteId);
     if (failed.length) {
-      setWords(""); setResult(null); setTicked([]);
-      setError(`Your note is saved, but we couldn't file: ${failed.join("; ")}. Add ${failed.length === 1 ? "it" : "them"} by hand.`);
-    } else reset(message);
+      // Keep what couldn't be filed, ticked, so one tap tries again without saving the note twice.
+      setPendingNote(noteId);
+      setResult({ supplier_id: result?.supplier_id ?? null, actions: failed });
+      setTicked(failed.map(() => true));
+      setError(`Your note is saved, but we couldn't file ${failed.length === 1 ? "this" : "these"} yet: ${failed.map((a) => actionLabel(a, ctx)).join("; ")}. Try again, or add ${failed.length === 1 ? "it" : "them"} by hand.`);
+    } else {
+      const filedCount = chosen.length;
+      reset(pendingNote ? `Saved. Everything is filed now.`
+        : filedCount ? `Saved. Your note is below, with ${things(filedCount)} filed.` : "Saved. Your note is below.");
+    }
     router.refresh();
   }
 
-  // Files one confirmed suggestion, as the signed-in person (row-level security applies).
-  async function file(a: NoteAction, noteId: string): Promise<boolean> {
+  // Files one confirmed suggestion, as the signed-in person (row-level security applies). Each
+  // write asks for its row back, so a write the database quietly skipped counts as not filed.
+  async function file(a: NoteAction, noteId: string): Promise<Filed> {
     const supabase = supabaseBrowser();
     const supplierId = async () => {
       if (a.supplier_id) return a.supplier_id;
@@ -114,26 +155,30 @@ export function NotesView(props: NotesProps) {
       const { data } = await supabase.rpc("ensure_supplier", { p_wedding: weddingId, p_name: a.supplier_name });
       return (data as string | null) ?? null;
     };
-    if (a.type === "payment_paid") {
+    if (a.type === "payment_paid" || a.type === "payment_due") {
       const m = actionMinor(a, fallbackCurrency);
-      if (!m) return false;
-      if (a.payment_id) {
-        const { error } = await supabase.from("payments").update({ status: "paid", paid_on: a.date ?? today, ...(a.method ? { method: a.method } : {}) })
-          .eq("id", a.payment_id).eq("status", "due");
-        return !error;
+      if (!m) return { ok: false };
+      if (a.type === "payment_paid" && a.payment_id) {
+        const { data, error } = await supabase.from("payments").update({ status: "paid", paid_on: a.date ?? today, ...(a.method ? { method: a.method } : {}) })
+          .eq("id", a.payment_id).eq("status", "due").select("id");
+        return !error && data?.length === 1 ? { ok: true } : { ok: false };
       }
-      const { error } = await supabase.from("payments").insert({
+      const paid = a.type === "payment_paid";
+      const { data, error } = await supabase.from("payments").insert({
         wedding_id: weddingId, title: a.title ?? "Payment", category: a.category, amount_minor: m.minor, currency: m.currency,
-        status: "paid", paid_on: a.date ?? today, method: a.method, supplier_id: await supplierId(), is_estimate: false, notes: "Added from a note",
-      });
-      return !error;
+        status: paid ? "paid" : "due", paid_on: paid ? a.date ?? today : null, due_on: paid ? null : a.date,
+        method: paid ? a.method : null, supplier_id: await supplierId(), is_estimate: false, notes: "Added from a note",
+      }).select("id").single();
+      return !error && data ? { ok: true } : { ok: false };
     }
     if (a.type === "booking_detail") {
-      const { error } = await supabase.from("notes").insert({ wedding_id: weddingId, words: a.text, kind: "booking_detail", supplier_id: await supplierId() });
-      return !error;
+      const { data, error } = await supabase.from("notes").insert({ wedding_id: weddingId, words: a.text, kind: "booking_detail", supplier_id: await supplierId() })
+        .select(NOTE_COLUMNS).single();
+      return !error && data ? { ok: true, note: data as NoteRow } : { ok: false };
     }
-    const { error } = await supabase.from("reminders").insert({ wedding_id: weddingId, text: a.text, due_on: a.date, note_id: noteId });
-    return !error;
+    const { data, error } = await supabase.from("reminders").insert({ wedding_id: weddingId, text: a.text, due_on: a.date, note_id: noteId })
+      .select("id, text, due_on, done").single();
+    return !error && data ? { ok: true, reminder: data as ReminderRow } : { ok: false };
   }
 
   async function toggleReminder(r: ReminderRow) {
@@ -160,21 +205,21 @@ export function NotesView(props: NotesProps) {
     <>
       <div className="tn-stack" style={{ gap: 6 }}>
         <h1 className="tn-title">Notes</h1>
-        <p className="tn-muted" style={{ fontSize: 15 }}>Say it instead of typing it. We&rsquo;ll suggest the payments, times and reminders to file.</p>
+        <p className="tn-muted" style={{ fontSize: 15 }}>Type it, or dictate it with your phone keyboard&rsquo;s microphone. We&rsquo;ll suggest the payments, times and reminders to file.</p>
       </div>
 
       <section className="tn-stack" aria-label="New note" style={{ gap: 10 }}>
         <div className={styles.micRow}>
-          <MicButton onClick={speak} />
+          <MicButton onClick={speak} label={touch ? "Dictate a note" : "Type a note"} />
           <span className={styles.hint} aria-live="polite">{micHint === "phone" ? "Now tap the microphone on your keyboard and speak."
             : micHint === "computer" ? "On a computer, type your note, or use dictation: press the Fn key twice on a Mac, or Windows key + H on Windows."
-              : "Uses your phone keyboard’s microphone."}</span>
+              : touch ? "Uses your phone keyboard’s microphone. Tondolo doesn’t record anything." : "Tondolo doesn’t record audio. Type, or use your computer’s own dictation."}</span>
         </div>
         <div className="tn-field">
           <label className="tn-field-label" htmlFor="note-words">Your note</label>
           <textarea ref={box} id="note-words" className={`tn-input ${styles.box}`} maxLength={4000} value={words}
             placeholder="Paid the florist 500 euros in cash"
-            onChange={(e) => { setWords(e.target.value); setSaved(""); if (result) setResult(null); }}
+            onChange={(e) => { setWords(e.target.value); setSaved(""); if (result && !pendingNote) setResult(null); }}
             aria-describedby="note-hint" />
           <p id="note-hint" className={styles.hint}>We keep your words, never a recording. Only the two of you can see notes.</p>
         </div>
@@ -183,7 +228,7 @@ export function NotesView(props: NotesProps) {
 
         {result ? (
           <section className={styles.suggest} aria-labelledby="suggest-h">
-            <h2 id="suggest-h" className={styles.suggestTitle}>{result.actions.length ? "We'll also do this" : "Nothing to file from this note"}</h2>
+            <h2 id="suggest-h" className={styles.suggestTitle}>{pendingNote ? "Still to file" : result.actions.length ? "We'll also do this" : "Nothing to file from this note"}</h2>
             {result.actions.map((a, i) => (
               <label key={i} className={styles.option}>
                 <input type="checkbox" checked={ticked[i] ?? false} onChange={(e) => setTicked((t) => t.map((x, j) => (j === i ? e.target.checked : x)))} />
@@ -191,7 +236,8 @@ export function NotesView(props: NotesProps) {
               </label>
             ))}
             <p className={styles.notice}>{AI_NOTICE}</p>
-            <Button size="sm" onClick={save} disabled={busy !== ""}>{busy === "saving" ? "Saving…" : "Save note"}</Button>
+            <Button size="sm" onClick={save} disabled={busy !== "" || (!!pendingNote && !ticked.some(Boolean))}>{busy === "saving" ? "Saving…" : pendingNote ? "Try again" : "Save note"}</Button>
+            {pendingNote ? <Button size="sm" variant="secondary" onClick={() => reset("Saved. Your note is below.")} disabled={busy !== ""}>I&rsquo;ll add them by hand</Button> : null}
           </section>
         ) : (
           <div className={styles.actions}>
@@ -226,8 +272,9 @@ export function NotesView(props: NotesProps) {
           <ul className={styles.list}>
             {notes.map((n) => (
               <li key={n.id} className={styles.item}>
-                {n.supplier_id || n.kind === "booking_detail" ? (
+                {n.supplier_id || n.kind === "booking_detail" || n.id === justSaved ? (
                   <span className={styles.itemChips}>
+                    {n.id === justSaved ? <StatusChip tone="paid">Saved</StatusChip> : null}
                     {n.kind === "booking_detail" ? <StatusChip tone="paid">Booking detail</StatusChip> : null}
                     {n.supplier_id ? <StatusChip>{supplierName(n.supplier_id)}</StatusChip> : null}
                   </span>

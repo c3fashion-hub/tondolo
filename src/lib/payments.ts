@@ -65,6 +65,15 @@ export function totals(payments: Payment[], home: string, book: RateBook, today:
 export type BudgetLine = { category: string; group: string; budget: number; committed: number; planned: number };
 export type BudgetGroup = { name: string; budget: number; committed: number; planned: number; lines: BudgetLine[] };
 
+// The budget's headline figures. The total is the couple's own total budget (from setup or
+// Settings) when they gave one, otherwise the sum of their budget lines. Remaining is what's left of
+// it after everything committed; below zero means over budget. Unallocated is the part of the total
+// not yet split into lines, shown only when both exist.
+export function budgetOverall(total: number | null, lines: number, committed: number) {
+  const budget = total ?? lines;
+  return { budget, remaining: budget - committed, unallocated: total !== null && lines > 0 ? total - lines : null };
+}
+
 export function budgetSummary(payments: Payment[], budgets: { category: string; amount_minor: number }[], home: string, book: RateBook, today: string, order: string[]) {
   const lines = new Map<string, BudgetLine>();
   const line = (category: string) => {

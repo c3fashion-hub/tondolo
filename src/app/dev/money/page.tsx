@@ -56,7 +56,7 @@ export default async function MoneyPreview({ searchParams }: { searchParams: Pro
     view = <SupplierView {...common} protection={protection} payments={PAYMENTS.filter((p) => p.supplier_id === sup.id)}
       bookings={BOOKINGS.filter((b) => b.supplier_id === sup.id)} documents={[]} suppliers={SUPPLIERS} unlocked={paid} preview />;
   }
-  else if (screen === "budget") view = <BudgetView weddingId="example" home="GBP" names="Ade & Sam" payments={PAYMENTS} budgets={BUDGETS} people={PEOPLE} rates={RATES} today={TODAY} unlocked={paid} preview />;
+  else if (screen === "budget") view = <BudgetView weddingId="example" home="GBP" names="Ade & Sam" totalBudget={5_800_000} payments={PAYMENTS} budgets={BUDGETS} people={PEOPLE} rates={RATES} today={TODAY} unlocked={paid} preview />;
   else view = <PaymentsView {...common} unlocked={paid} preview people={PEOPLE} me={{ id: "m-ade", role: "owner" }} seeAll />;
   return (
     <div className={styles.shell}>

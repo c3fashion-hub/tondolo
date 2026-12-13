@@ -37,7 +37,7 @@ const shortDate = (iso: string) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 const lowerFirst = (s: string) => (/^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 
-// A paid amount in minor units, or null if it can't be read exactly.
+// An amount from a note in minor units, or null if it can't be read exactly.
 export function actionMinor(a: NoteAction, fallbackCurrency: string): { minor: number; currency: string } | null {
   const code = a.currency ?? fallbackCurrency;
   const minor = a.amount ? parseAmountToMinor(a.amount, code) : null;
@@ -65,6 +65,11 @@ export function actionLabel(a: NoteAction, ctx: { suppliers: Supplier[]; payment
     }
     const title = a.title ?? (supplier ? `${supplier} – payment` : "Payment");
     return `Add a paid payment: ${title}, ${amount}${how}${when}`;
+  }
+  if (a.type === "payment_due") {
+    const m = actionMinor(a, ctx.fallbackCurrency);
+    const title = a.title ?? (supplier ? `${supplier} – payment` : "Payment");
+    return `Add a payment still to pay: ${title}, ${m ? formatMinor(m.minor, m.currency) : ""}${a.date ? `, due ${shortDate(a.date)}` : ", no due date yet"}`;
   }
   if (a.type === "booking_detail") return `Add to ${supplier ? `${supplier}'s` : "the"} booking: ${lowerFirst(a.text ?? "")}`;
   return `Remind you on ${shortDate(a.date!)}: ${lowerFirst(a.text ?? "")}`;

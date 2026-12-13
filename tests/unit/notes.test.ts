@@ -29,7 +29,30 @@ test("the example briefing reads as in the spec", () => {
     + "First, 3,360 euros to Sabores do Douro for the caterer's deposit, due on Friday. Mum is covering it. "
     + "Next, your DJ and sound deposit is still an estimate. Ask for a real quote this week. "
     + "Next, you asked to be reminded to confirm the terrace or the lawn with the Quinta. "
-    + "And finally, ask Quinta do Rio to add a refund clause before your next payment.");
+    + "And finally, 7,000 pounds you've paid Quinta do Rio isn't covered yet. Ask Quinta do Rio to add a refund clause before your next payment. "
+    + "Coming up after this week: 2,400 euros to Magali Events for the planner's second payment, due on 26 December. "
+    + "Your next step: check Mum has paid the caterer's deposit by Friday.");
+  assert.equal(b.next, "Check Mum has paid the caterer's deposit by Friday.");
+});
+
+test("a week with nothing due still covers three things due or at risk, with amounts and dates, and a next step", () => {
+  // Like the tester's wedding: nothing due this week, money paid to suppliers isn't covered, balances due later.
+  const later = PAYMENTS.filter((p) => p.title !== "Caterer – deposit 30%" && !p.is_estimate);
+  const b = briefing({ ...example, payments: later, reminders: [] });
+  const risk = b.items.filter((i) => /isn't covered yet/.test(i));
+  assert.ok(risk.length >= 1);
+  for (const i of risk) assert.match(plain(i), /^(First, |And finally, |Next, )?[\d,]+ pounds you've paid /);
+  assert.equal(risk.length + b.later.length, 3);
+  for (const l of b.later) assert.match(plain(l), / due on \d{1,2} [A-Z][a-z]+\.$/);
+  assert.ok(b.next && !/^Put money aside/.test(b.next)); // the next step is the first thing at risk
+  assert.equal(b.sentences.at(-1), `Your next step: ${b.next!.charAt(0).toLowerCase()}${b.next!.slice(1)}`);
+});
+
+test("with nothing at risk, the next step is the next payment coming up", () => {
+  const b = briefing({ ...example, payments: PAYMENTS.filter((p) => p.title === "Hair and make-up – balance"), reminders: [], checks: [], suppliers: [] });
+  assert.equal(b.items.length, 0);
+  assert.equal(b.later.length, 1);
+  assert.match(plain(b.next!), /^Put money aside for [\d,]+ euros for the hair and make-up balance\. It's due on 26 June\.$/);
 });
 
 test("the briefing puts overdue payments first and leaves out done reminders", () => {
@@ -131,11 +154,28 @@ test("made-up ids, bad amounts, future paid dates and odd reminders are cleaned"
     { ...blank, type: "nonsense" as never },
   ] }, context);
   assert.equal(r.supplier_id, null);
-  assert.deepEqual(r.actions.map((a) => a.type), ["payment_paid", "reminder", "booking_detail"]);
-  assert.equal(r.actions[0].date, TODAY);
+  // "Paid" with a date in the future isn't paid yet: it's filed as still to pay, due that day.
+  assert.deepEqual(r.actions.map((a) => a.type), ["payment_due", "reminder", "booking_detail"]);
+  assert.equal(r.actions[0].date, "2027-01-01");
   assert.equal(r.actions[0].method, null);
   assert.equal(r.actions[1].date, "2026-10-25"); // a week from today
   assert.equal(r.actions[2].supplier_id, "s-luz");
+});
+
+test("\"The venue wants another £1,000 by the end of January\" adds a payment still to pay", () => {
+  const r = cleanNote({ supplier_id: "s-rita", actions: [
+    { ...blank, type: "payment_due", supplier_id: "s-rita", title: "Venue – extra payment", category: "Venue hire", amount: "1000", currency: "GBP", date: "2027-01-31", method: "cash" },
+    { ...blank, type: "payment_due", title: "Cake", amount: "", currency: "EUR" }, // no amount: dropped
+    { ...blank, type: "payment_due", title: "Band", amount: "300", currency: "EUR", date: "2026-01-01" }, // a past due date isn't kept
+    { ...blank, type: "reminder", text: "Pay the venue the extra £1,000", date: "2027-01-24" },
+  ] }, context);
+  assert.deepEqual(r.actions.map((a) => a.type), ["payment_due", "payment_due", "reminder"]);
+  assert.deepEqual({ ...r.actions[0] }, { ...blank, type: "payment_due", supplier_id: "s-rita", title: "Venue – extra payment", category: "Venue hire", amount: "1000", currency: "GBP", date: "2027-01-31" });
+  assert.equal(r.actions[1].date, null);
+  const ctx = { suppliers: SUPPLIERS, payments: PAYMENTS, today: TODAY, fallbackCurrency: "GBP" };
+  assert.equal(actionLabel(r.actions[0], ctx), "Add a payment still to pay: Venue – extra payment, £1,000, due Sun 31 Jan");
+  assert.equal(actionLabel(r.actions[1], ctx), "Add a payment still to pay: Band, €300, no due date yet");
+  assert.deepEqual(exampleNote("The venue wants another £1,000 by the end of January").actions.map((a) => a.type), ["payment_due", "reminder"]);
 });
 
 test("the note is passed as data, inside its own tags", () => {

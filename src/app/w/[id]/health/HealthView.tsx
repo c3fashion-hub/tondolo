@@ -63,9 +63,11 @@ export function HealthView(props: HealthProps) {
 
       {h.paid > 0 ? (
         <section className={styles.issue} aria-labelledby="well-h">
-          <StatusChip tone="paid">Going well</StatusChip>
-          <h2 id="well-h">{money(h.covered)} of {money(h.paid)} paid is covered</h2>
-          <p>By a card payment or the protections each supplier&rsquo;s level needs.</p>
+          {h.covered >= h.paid ? <StatusChip tone="paid">Going well</StatusChip>
+            : h.covered > 0 ? <StatusChip tone="due">Partly covered</StatusChip>
+              : <StatusChip tone="risk">Not covered yet</StatusChip>}
+          <h2 id="well-h">{money(h.covered)} of the {money(h.paid)} you&rsquo;ve paid so far is covered</h2>
+          <p>Covered means paid by card, or to a supplier with the contract or confirmed booking their level needs.{h.covered < h.paid ? ` The other ${money(h.paid - h.covered)} isn't covered yet: the steps above show what to do.` : ""}</p>
         </section>
       ) : null}
 

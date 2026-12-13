@@ -1,5 +1,9 @@
 .headline { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: var(--radius-md); background: var(--surface); border: 1px solid var(--line); }
 .headline p { margin: 0; font-size: 14px; line-height: 20px; color: var(--ink-muted); }
+.figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.figures div { min-width: 0; }
+.figures dt { font-size: 13px; line-height: 18px; color: var(--ink-muted); }
+.figures dd { margin: 0; font-size: 20px; line-height: 26px; font-weight: 600; overflow-wrap: anywhere; }
 .figure { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .figure b { font-size: 28px; line-height: 34px; }
 .figure span { font-size: 14px; color: var(--ink-muted); }

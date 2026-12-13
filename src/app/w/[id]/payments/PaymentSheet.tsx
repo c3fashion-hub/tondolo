@@ -9,14 +9,15 @@ import { CURRENCIES } from "@/lib/currencies.ts";
 import { GROUPS } from "@/lib/categories.ts";
 import { formatMinor, minorToInput, parseAmountToMinor, parsePercentToBp } from "@/lib/money.ts";
 import { supplierNameFrom } from "@/lib/suppliers.ts";
-import { METHOD_LABEL, type Method, type Payment } from "@/lib/payments.ts";
+import { METHOD_LABEL, PAYMENT_COLUMNS, type Method, type Payment } from "@/lib/payments.ts";
 import type { RateBook } from "@/lib/rates.ts";
 import type { ViewProps } from "./PaymentsView";
 import { CalendarLinks } from "@/components/calendar/CalendarLinks";
 import { googlePaymentLink } from "@/lib/calendar.ts";
 import styles from "./payments.module.css";
 
-type Props = ViewProps & { book: RateBook; payment: Payment | "new" | null; onClose: () => void; onDone: () => void };
+export type PaymentChange = { saved?: Payment; removed?: string };
+type Props = ViewProps & { book: RateBook; payment: Payment | "new" | null; onClose: () => void; onDone: (change?: PaymentChange) => void };
 type Errors = Partial<Record<"title" | "amount" | "statement" | "fees" | "tax" | "form", string>>;
 
 const METHODS = Object.keys(METHOD_LABEL) as Method[];
@@ -103,13 +104,16 @@ export function PaymentSheet({ weddingId, home, people, me, book, today, payment
       supplier_id: (supplierId as string | null) ?? null,
       is_estimate: false,
     };
+    // Ask for the saved row back, so the list shows it straight away and a write the database
+    // skipped is never taken for saved.
     const result = existing
-      ? await supabase.from("payments").update(row).eq("id", existing.id)
-      : await supabase.from("payments").insert({ ...row, wedding_id: weddingId });
+      ? await supabase.from("payments").update(row).eq("id", existing.id).select(PAYMENT_COLUMNS).maybeSingle()
+      : await supabase.from("payments").insert({ ...row, wedding_id: weddingId }).select(PAYMENT_COLUMNS).maybeSingle();
     setBusy(false);
     if (result.error) { setErrors({ form: saveError(`${result.error.code} ${result.error.message}`) }); return; }
+    if (!result.data) { setErrors({ form: saveError("") }); return; }
     try { localStorage.setItem(LAST_CURRENCY, currency); } catch { /* fine */ }
-    onDone();
+    onDone({ saved: result.data as unknown as Payment });
   }
 
   async function remove() {
@@ -118,7 +122,7 @@ export function PaymentSheet({ weddingId, home, people, me, book, today, payment
     const { error } = await supabaseBrowser().from("payments").delete().eq("id", existing.id);
     setBusy(false);
     if (error) { setErrors({ form: "We couldn't delete that just now. Try again." }); return; }
-    onDone();
+    onDone({ removed: existing.id });
   }
 
   const title = existing ? (existing.is_estimate ? "Replace with a real quote" : "Edit payment") : "Add payment";
