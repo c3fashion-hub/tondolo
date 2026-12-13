@@ -37,6 +37,15 @@ wrong company. The name comes from the Stripe account, not from Tondolo's code, 
   Tondolo's icon and colours. This changes the name for every La Jet Fête payment too.
 Which to choose is Mags's decision. Check a test checkout afterwards: the page and tab should say Tondolo.
 
+**Decided (13 December 2026): one shared account, named `Tondolo (a La Jet Fête company)`.** In the
+Stripe dashboard, on the La Jet Fête account (test mode first):
+1. **Settings → Business → Public details**: public business name `Tondolo (a La Jet Fête company)`.
+   Shortened descriptor `TONDOLO`; statement descriptor `TONDOLO` (Stripe allows 22 characters).
+2. **Settings → Branding**: Tondolo's icon, raspberry brand colour and accent.
+3. Start a test checkout from the app's upgrade screen: the page and the browser tab should say
+   Tondolo (a La Jet Fête company).
+Because the account is shared, La Jet Fête's own payment pages will show this name too.
+
 ## 3. Try it
 Open a wedding as its owner → Payments → **Unlock Tondolo** → Pay. On Stripe's page use card
 `4242 4242 4242 4242`, any future date, any 3 digits, any postcode. You come back to "Tondolo is unlocked".
