@@ -143,7 +143,7 @@ export function NotesView(props: NotesProps) {
       reset(pendingNote ? `Saved. Everything is filed now.`
         : filedCount ? `Saved. Your note is below, with ${things(filedCount)} filed.` : "Saved. Your note is below.");
     }
-    router.refresh();
+    if (!preview) router.refresh(); // the preview and the example save nothing, so there's nothing to fetch
   }
 
   // Files one confirmed suggestion, as the signed-in person (row-level security applies). Each

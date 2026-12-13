@@ -15,6 +15,7 @@ export const tierFor = (placesLeft: number): PriceTier => (placesLeft > 0 ? "fou
 
 export const CHECKOUT_ERRORS: Record<string, string> = {
   not_owner: "Only the person who set up this wedding can pay for it.",
+  add_email: "Add your email first, so your receipt and the full app are kept safe.",
   already_unlocked: "This wedding is already unlocked.",
   not_configured: "Payments aren't switched on yet. Try again later.",
   live_key_refused: "Payments aren't switched on yet. Try again later.",

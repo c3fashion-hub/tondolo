@@ -52,6 +52,8 @@ Deno.serve(async (req) => {
   // Starting a checkout: the owner only, once. The database works out the price and holds a
   // founding place if one is left; the app never sets the amount.
   if (role !== "owner") return reply(req, 403, { error: "not_owner" });
+  // A guest (no email yet) adds one first: the receipt and the full app are kept with it.
+  if (user.is_anonymous) return reply(req, 403, { error: "add_email" });
   if (wedding.unlocked_at) return reply(req, 409, { error: "already_unlocked" });
   const currency = String(body.currency ?? "").toUpperCase() as PriceCurrency;
   if (!PRICE_CURRENCIES.includes(currency)) return reply(req, 400, { error: "bad_request" });

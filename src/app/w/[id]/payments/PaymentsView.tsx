@@ -73,7 +73,8 @@ export function PaymentsView(props: ViewProps) {
       setPayments((ps) => ps.filter((p) => p.id !== change.removed));
       setFlash(gone ? `Deleted: ${gone.title}.` : "Deleted.");
     }
-    router.refresh();
+    // The example wedding saves nothing, and a refresh would bring back its own payments in place of these.
+    if (!isExample(props.weddingId)) router.refresh();
   };
 
   const nameOfSupplier = (id: string | null) => suppliers.find((s) => s.id === id)?.name ?? null;

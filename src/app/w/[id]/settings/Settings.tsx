@@ -19,14 +19,15 @@ import { PromiseSheet } from "./PromiseSheet";
 import { PLAN_LABEL, type Plan } from "@/lib/plan.ts";
 import { PROMISE_WORDS, promiseLastDay, promiseOpen } from "@/lib/billing.ts";
 import Link from "next/link";
+import { GUEST_RISK, keepPath } from "@/lib/guest.ts";
 import { CalendarLinks } from "@/components/calendar/CalendarLinks";
 import { checkinLabel, checkinSlots, googleCheckinLink, type Checkin } from "@/lib/calendar.ts";
 import styles from "./settings.module.css";
 
 export type MyEmails = { reminders: boolean; weekly: boolean };
 
-export function Settings({ wedding, me, members, myEmail, rights, checkin, emails, today, plan, preview }: {
-  wedding: Wedding; me: Member; members: Member[]; myEmail: string; rights: Can;
+export function Settings({ wedding, me, members, myEmail, rights, checkin, emails, today, plan, preview, guest = false }: {
+  wedding: Wedding; me: Member; members: Member[]; myEmail: string; rights: Can; guest?: boolean;
   checkin: Checkin | null; emails: MyEmails; today: string; plan: Plan; preview?: boolean;
 }) {
   const paid = wedding.unlocked_at !== null;
@@ -70,7 +71,12 @@ export function Settings({ wedding, me, members, myEmail, rights, checkin, email
             </li>
           ))}
         </ul>
-        {rights.managePeople ? <Button variant="secondary" block onClick={() => setSheet({ kind: "invite" })}>Invite someone</Button> : null}
+        {guest ? (
+          <>
+            <p className="tn-small tn-muted">Add your email first, then you can invite your partner. Invites come from Tondolo, so we need a way to reach you too.</p>
+            <Link href={keepPath(wedding.id)} className="tn-btn tn-btn-secondary tn-btn-md tn-btn-block">Add your email</Link>
+          </>
+        ) : rights.managePeople ? <Button variant="secondary" block onClick={() => setSheet({ kind: "invite" })}>Invite someone</Button> : null}
         {me.role === "planner" ? <p className="tn-small tn-muted">The couple choose who can see the wedding.</p> : null}
       </section>
 
@@ -112,7 +118,9 @@ export function Settings({ wedding, me, members, myEmail, rights, checkin, email
 
       <section id="emails" className={styles.section} aria-labelledby="emails-h">
         <h2 id="emails-h" className="tn-heading">Your emails</h2>
-        <EmailChoices weddingId={wedding.id} email={myEmail} reminders={emails.reminders} weekly={emails.weekly} family={me.role === "family"} preview={preview} />
+        {guest
+          ? <p className="tn-small tn-muted">Payment reminders and the weekly summary come by email. <Link href={keepPath(wedding.id)}>Add your email</Link> to get them.</p>
+          : <EmailChoices weddingId={wedding.id} email={myEmail} reminders={emails.reminders} weekly={emails.weekly} family={me.role === "family"} preview={preview} />}
       </section>
 
       <p className={styles.notice}><b>Please check your information.</b> Tondolo reads documents, converts currencies and suggests actions automatically, and technology can get things wrong. Always check amounts, dates and details against your contracts, invoices and bank statements. <Link href="/terms">Terms</Link> · <Link href="/privacy">Privacy</Link></p>
@@ -125,8 +133,15 @@ export function Settings({ wedding, me, members, myEmail, rights, checkin, email
       </section>
 
       <section className={styles.section}>
-        <p className="tn-small tn-muted">Signed in as {myEmail}</p>
-        <Button variant="secondary" block onClick={signOut}>Sign out</Button>
+        {guest ? (
+          // Signing out would lose the wedding for good, so a guest isn't offered it.
+          <p className="tn-small tn-muted">You&rsquo;re using Tondolo without an email. {GUEST_RISK}</p>
+        ) : (
+          <>
+            <p className="tn-small tn-muted">Signed in as {myEmail}</p>
+            <Button variant="secondary" block onClick={signOut}>Sign out</Button>
+          </>
+        )}
       </section>
 
       <InviteSheet open={sheet?.kind === "invite"} weddingId={wedding.id} members={members} unlocked={paid} onClose={close} onInvited={() => router.refresh()} preview={preview} />
