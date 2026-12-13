@@ -5,13 +5,18 @@ function parse(iso: string): Date {
   return new Date(Date.UTC(y, m - 1, d));
 }
 
-export function formatLongDate(iso: string): string {
-  return parse(iso).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+// "Mon 26 July 2027", with no comma after the day name. Built from two parts because newer
+// versions of the browser's date library add one ("Mon, 26 July 2027") and older ones don't, so the
+// same date would read differently from one phone or server to the next.
+function withWeekday(iso: string, month: "long" | "short"): string {
+  const date = parse(iso);
+  const weekday = date.toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" });
+  return `${weekday} ${date.toLocaleDateString("en-GB", { day: "numeric", month, year: "numeric", timeZone: "UTC" })}`;
 }
 
-export function formatShortDate(iso: string): string {
-  return parse(iso).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-}
+export const formatLongDate = (iso: string): string => withWeekday(iso, "long");
+
+export const formatShortDate = (iso: string): string => withWeekday(iso, "short");
 
 // Whole days from `today` to `iso`, both YYYY-MM-DD.
 export function daysBetween(today: string, iso: string): number {
