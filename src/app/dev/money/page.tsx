@@ -36,7 +36,7 @@ export default async function MoneyPreview({ searchParams }: { searchParams: Pro
   const paid = free !== "1";
   let view;
   if (screen === "overview") view = <OverviewView {...common} names="Ade & Sam" couple unlocked={paid} preview reminders={REMINDERS} emails />;
-  else if (screen === "first") view = <OverviewView {...common} names="Ade & Sam" couple payments={[]} />;
+  else if (screen === "first") view = <OverviewView {...common} names="Ade & Sam" couple payments={[]} guest={guest} />;
   else if (screen === "health") view = <HealthView {...common} />;
   else if (screen === "scan" || screen === "contract") view = <ScanPreview mode={screen} other={id === "other"} />;
   else if (screen === "settings") {

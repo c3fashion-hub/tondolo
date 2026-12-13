@@ -10,6 +10,7 @@ import { healthCheck } from "@/lib/health.ts";
 import { contractGaps, type BookingConfirmation, type ContractCheck, type Supplier } from "@/lib/protection.ts";
 import { VoiceLinks } from "@/components/voice/VoiceLinks";
 import { upcomingReminders } from "@/lib/reminder-list.ts";
+import { keepPath } from "@/lib/guest.ts";
 import shell from "./shell.module.css";
 import styles from "@/components/health/health.module.css";
 
@@ -18,6 +19,7 @@ export type OverviewProps = {
   payments: Payment[]; budgets: { category: string; amount_minor: number }[]; suppliers: Supplier[];
   checks: ContractCheck[]; bookings: BookingConfirmation[]; rates: RateRow[]; couple: boolean; unlocked?: boolean; preview?: boolean;
   reminders?: { id: string; text: string; due_on: string; done: boolean }[]; emails?: boolean;
+  guest?: boolean; // started without an email: they can't invite anyone until they add one
 };
 
 const SOON_DAYS = 14;
@@ -70,7 +72,9 @@ export function OverviewView(props: OverviewProps) {
             <h2 className="tn-heading">Your first week</h2>
             <ol className={shell.steps}>
               <li><span className={`${shell.num} ${shell.numNext}`}>1</span>Add your venue and planner payments</li>
-              <li><span className={shell.num}>2</span><Link href={`${base}/settings#people`}>Invite your partner to see it too</Link></li>
+              <li><span className={shell.num}>2</span>{props.guest
+                ? <Link href={keepPath(weddingId)}>Add your email, so your wedding is kept</Link>
+                : <Link href={`${base}/settings#people`}>Invite your partner to see it too</Link>}</li>
               <li><span className={shell.num}>3</span><Link href={`${base}/settings#checkin`}>Pick a weekly check-in time</Link></li>
             </ol>
           </section>

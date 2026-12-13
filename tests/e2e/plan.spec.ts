@@ -96,4 +96,13 @@ test("a wedding set up without an email: a note on every screen, and invites and
   await expect(page.getByRole("button", { name: /^Pay / })).toHaveCount(0);
   await expect(page.getByText("Add your email first, so your receipt and the full app are kept safe.")).toBeVisible();
   expect((await axe(page)).violations).toEqual([]);
+
+  // The first-week checklist asks a guest for their email, not to invite their partner.
+  await page.goto("/dev/money?screen=first&guest=1");
+  await expect(page.getByRole("link", { name: "Add your email, so your wedding is kept" })).toHaveAttribute("href", "/w/example/keep");
+  await expect(page.getByRole("link", { name: "Invite your partner to see it too" })).toHaveCount(0);
+  expect((await axe(page)).violations).toEqual([]);
+
+  await page.goto("/dev/money?screen=first");
+  await expect(page.getByRole("link", { name: "Invite your partner to see it too" })).toBeVisible();
 });
