@@ -7,13 +7,13 @@ import { RatesNotice } from "@/components/RatesNotice";
 import { RateBook, type RateRow } from "@/lib/rates.ts";
 import { formatMinor } from "@/lib/money.ts";
 import { CATEGORIES } from "@/lib/categories.ts";
-import { budgetSummary, contributions, exposure, feesLost, type BudgetGroup, type Payment } from "@/lib/payments.ts";
+import { budgetOverall, budgetSummary, contributions, exposure, feesLost, type BudgetGroup, type Payment } from "@/lib/payments.ts";
 import type { PersonOption } from "@/lib/money-data.ts";
 import { BudgetSheet } from "./BudgetSheet";
 import styles from "./budget.module.css";
 
 type Props = {
-  weddingId: string; home: string; names: string | null; payments: Payment[]; budgets: { category: string; amount_minor: number }[];
+  weddingId: string; home: string; names: string | null; totalBudget: number | null; payments: Payment[]; budgets: { category: string; amount_minor: number }[];
   people: PersonOption[]; rates: RateRow[]; today: string; unlocked: boolean; preview?: boolean;
 };
 
@@ -22,7 +22,7 @@ function Meter({ value, max, over }: { value: number; max: number; over: boolean
   return <div className={styles.meter} aria-hidden="true"><div className={over ? styles.over : undefined} style={{ width: `${pct}%` }} /></div>;
 }
 
-export function BudgetView({ weddingId, home, names, payments, budgets, people, rates, today, unlocked, preview }: Props) {
+export function BudgetView({ weddingId, home, names, totalBudget, payments, budgets, people, rates, today, unlocked, preview }: Props) {
   const router = useRouter();
   const book = useMemo(() => new RateBook(rates), [rates]);
   const [sheet, setSheet] = useState<BudgetGroup | "new" | null>(null);
@@ -35,22 +35,36 @@ export function BudgetView({ weddingId, home, names, payments, budgets, people, 
     { id: null, name: names || "The couple", currency: null },
     ...people.filter((m) => m.role === "family" || m.role === "planner").map((m) => ({ id: m.id, name: m.name, currency: m.payer_currency })),
   ], home, book, today);
-  const overall = s.committed > s.budget;
+  const o = budgetOverall(totalBudget, s.budget, s.committed);
+  const overall = o.budget > 0 && o.remaining < 0;
 
   return (
     <>
       <h1 className="tn-title">Budget</h1>
 
-      <section className={styles.headline}>
-        <div className={styles.figure}>
-          <b className="tn-figure">{money(s.committed)}</b>
-          <span>{s.budget ? `of ${money(s.budget)} budget` : "committed"}</span>
-        </div>
-        {s.budget ? <Meter value={s.committed} max={s.budget} over={overall} /> : null}
-        <p>
-          {money(s.committed)} committed{s.budget ? ` of ${money(s.budget)}` : ""}{s.planned ? `, plus ${money(s.planned)} planned` : ""}.
-          {s.budget ? (overall ? ` ${money(s.committed - s.budget)} over budget.` : ` ${money(s.budget - s.committed)} left to allocate.`) : ""}
-        </p>
+      <section className={styles.headline} aria-labelledby="total-h">
+        <h2 id="total-h" className="visually-hidden">Your budget</h2>
+        {o.budget ? (
+          <>
+            <dl className={styles.figures}>
+              <div><dt>Budget</dt><dd className="tn-figure">{money(o.budget)}</dd></div>
+              <div><dt>Committed</dt><dd className="tn-figure">{money(s.committed)}</dd></div>
+              <div><dt>{overall ? "Over budget" : "Remaining"}</dt><dd className={`tn-figure${overall ? ` ${styles.overText}` : ""}`}>{money(Math.abs(o.remaining))}</dd></div>
+            </dl>
+            <Meter value={s.committed} max={o.budget} over={overall} />
+            <p>
+              {money(s.committed)} committed of your {money(o.budget)} budget{s.planned ? `, plus ${money(s.planned)} planned` : ""}.
+              {overall ? ` ${money(-o.remaining)} over budget.` : ` ${money(o.remaining)} remaining.`}
+              {o.unallocated !== null && o.unallocated > 0 ? ` ${money(o.unallocated)} of it isn't in a budget line yet.` : ""}
+              {o.unallocated !== null && o.unallocated < 0 ? ` Your budget lines add up to ${money(s.budget)}, ${money(-o.unallocated)} more than your total.` : ""}
+            </p>
+          </>
+        ) : (
+          <>
+            <div className={styles.figure}><b className="tn-figure">{money(s.committed)}</b><span>committed</span></div>
+            <p>{s.planned ? `Plus ${money(s.planned)} planned. ` : ""}Add your total budget in Settings, or a budget for each line below, to see what&rsquo;s remaining.</p>
+          </>
+        )}
       </section>
 
       <section aria-labelledby="groups-h">
@@ -111,7 +125,8 @@ export function BudgetView({ weddingId, home, names, payments, budgets, people, 
 
       {contrib.length ? (
         <section aria-labelledby="who-h" className="tn-stack">
-          <h2 id="who-h" className="tn-heading">Who&rsquo;s paying</h2>
+          <h2 id="who-h" className="tn-heading">Who&rsquo;s paying for what&rsquo;s committed</h2>
+          <p className="tn-small tn-muted">How the {money(s.committed)} committed so far is split between the people paying.</p>
           <ul className={styles.who}>
             {contrib.map((c) => (
               <li key={c.id ?? "couple"}>

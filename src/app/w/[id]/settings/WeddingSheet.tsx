@@ -43,7 +43,8 @@ export function WeddingSheet({ open, wedding, onClose, onDone }: { open: boolean
       <form className="tn-stack" onSubmit={save} noValidate>
         <TextField label="Wedding date" name="weddingDate" type="date" defaultValue={wedding.wedding_date} error={errors.weddingDate} />
         <TextField label="Where are you getting married?" name="destination" defaultValue={wedding.destination} error={errors.destination} />
-        <TextField label="Your names (optional)" name="names" defaultValue={wedding.names ?? ""} maxLength={80} error={errors.names} />
+        <TextField label="Your names (optional)" name="names" defaultValue={wedding.names ?? ""} maxLength={80} error={errors.names}
+          hint="Shown with your wedding. To change your own name, use Change name next to it in Settings." />
         <div className="tn-field">
           <label className="tn-field-label" htmlFor="w-homeCurrency">Which currency do you pay from?</label>
           <select id="w-homeCurrency" name="homeCurrency" className="tn-input" defaultValue={wedding.home_currency} aria-describedby="w-homeCurrency-hint">
@@ -51,7 +52,7 @@ export function WeddingSheet({ open, wedding, onClose, onDone }: { open: boolean
           </select>
           <em id="w-homeCurrency-hint" className="tn-field-hint">Changing this re-converts every total.</em>
         </div>
-        <TextField label="Rough total budget (optional)" name="roughBudget" inputMode="decimal"
+        <TextField label="Total budget (optional)" hint="Shown at the top of Budget, with what's committed and what's remaining." name="roughBudget" inputMode="decimal"
           defaultValue={wedding.rough_budget_minor ? formatMinor(wedding.rough_budget_minor, wedding.home_currency).replace(/[^\d.,]/g, "") : ""} error={errors.roughBudget} />
         {errors.form ? <p className="tn-alert" role="alert">{errors.form}</p> : null}
         <Button type="submit" block disabled={busy}>{busy ? "Saving…" : "Save changes"}</Button>

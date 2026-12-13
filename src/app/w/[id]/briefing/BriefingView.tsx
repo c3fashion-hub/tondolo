@@ -68,7 +68,15 @@ export function BriefingView(props: BriefingProps) {
               {b.items.map((s, i) => (
                 <li key={i} className={i === now ? styles.lineNow : styles.line} aria-current={i === now ? "true" : undefined}>{s}</li>
               ))}
-              {b.items.length === 0 ? <li className={styles.line}>{b.sentences[b.sentences.length - 1]}</li> : null}
+              {b.later.map((s, j) => {
+                const i = b.items.length + j;
+                return <li key={`later-${j}`} className={i === now ? styles.lineNow : styles.line} aria-current={i === now ? "true" : undefined}>{s}</li>;
+              })}
+              {b.next ? (() => {
+                const i = b.items.length + b.later.length;
+                return <li className={i === now ? styles.lineNow : styles.line} aria-current={i === now ? "true" : undefined}><b>Your next step:</b> {b.next}</li>;
+              })() : null}
+              {b.items.length === 0 && !b.later.length ? <li className={styles.line}>{b.sentences[b.sentences.length - 1]}</li> : null}
             </ol>
           </>
         )}

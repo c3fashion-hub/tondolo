@@ -66,7 +66,7 @@ export function SetupForm() {
       </div>
       <div className={styles.actions}>
         <Button type="submit" variant="primary" block>Start my budget</Button>
-        <Link href="/example" className={buttonClass({ variant: "secondary", block: true })}>Explore an example wedding</Link>
+        <Link href="/w/example" className={buttonClass({ variant: "secondary", block: true })}>Look around an example wedding (no email needed)</Link>
         <p className={styles.notice}>Tondolo helps you organise your wedding money. Always check amounts, dates and details against your contracts, invoices and bank statements before you pay.</p>
       </div>
     </form>

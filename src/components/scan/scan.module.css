@@ -25,3 +25,8 @@
 .inline { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: center; font-size: 13px; color: var(--ink-muted); }
 .more summary { min-height: 44px; display: flex; align-items: center; font-weight: 600; color: var(--raspberry-ink); cursor: pointer; }
 .pickInput:focus-visible + .pickLabel { box-shadow: var(--focus-ring); }
+.bar { height: 8px; border-radius: 9999px; background: var(--sugar); overflow: hidden; }
+.barFill { height: 100%; border-radius: 9999px; background: var(--raspberry); transition: width 0.3s ease; }
+@media (prefers-reduced-motion: reduce) { .barFill { transition: none; } }
+.confirm { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; font-size: 14px; }
+.confirm input { width: 22px; height: 22px; accent-color: var(--raspberry); }

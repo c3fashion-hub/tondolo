@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { EXAMPLE_NOT_SAVED } from "@/lib/example/mode.ts";
 import { Sheet } from "@/components/Sheet";
 import { Button, TextField } from "@/components/ui";
 import { supabaseBrowser } from "@/lib/supabase/client.ts";
@@ -11,7 +12,7 @@ const PHONE = /^\+?[0-9 ()-]{6,24}$/;
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 // The supplier's details: who to write to, how, and in which language.
-export function SupplierSheet({ open, supplier, onClose, onDone }: { open: boolean; supplier: Supplier; onClose: () => void; onDone: () => void }) {
+export function SupplierSheet({ open, supplier, preview = false, onClose, onDone }: { open: boolean; supplier: Supplier; preview?: boolean; onClose: () => void; onDone: () => void }) {
   const [f, setF] = useState({
     legal_name: supplier.legal_name ?? "", contact_name: supplier.contact_name ?? "", phone: supplier.phone ?? "", email: supplier.email ?? "",
     language: (supplier.language ?? "en") as Language,
@@ -27,6 +28,7 @@ export function SupplierSheet({ open, supplier, onClose, onDone }: { open: boole
     if (f.email.trim() && !EMAIL.test(f.email.trim())) errs.email = "Enter an email address like name@example.com.";
     setErrors(errs);
     if (Object.keys(errs).length) return;
+    if (preview) { setErrors({ form: EXAMPLE_NOT_SAVED }); return; }
     setBusy(true);
     const blank = (v: string) => v.trim() || null;
     const { error } = await supabaseBrowser().from("suppliers").update({

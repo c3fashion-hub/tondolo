@@ -8,7 +8,7 @@ import { RatesNotice } from "@/components/RatesNotice";
 import { RateBook, type RateRow } from "@/lib/rates.ts";
 import { formatMinor } from "@/lib/money.ts";
 import { formatShortDate } from "@/lib/dates.ts";
-import { homeValue, statusOf, METHOD_LABEL, type Payment } from "@/lib/payments.ts";
+import { homeValue, searchPayments, statusOf, METHOD_LABEL, type Payment } from "@/lib/payments.ts";
 import type { PersonOption } from "@/lib/money-data.ts";
 import type { Role } from "@/lib/roles.ts";
 import { protectionFor, type BookingConfirmation, type ContractCheck } from "@/lib/protection.ts";
@@ -21,7 +21,9 @@ import Link from "next/link";
 import { useEffect } from "react";
 import { ScanSheet } from "@/components/scan/ScanSheet";
 import type { Mode } from "@/lib/scan-client.ts";
-import { PaymentSheet } from "./PaymentSheet";
+import { PaymentSheet, type PaymentChange } from "./PaymentSheet";
+import { supplierNameFrom } from "@/lib/suppliers.ts";
+import { isExample } from "@/lib/example/mode.ts";
 import { PaidSheet } from "./PaidSheet";
 import styles from "./payments.module.css";
 
@@ -29,35 +31,63 @@ export type ViewProps = {
   weddingId: string; home: string; unlocked: boolean; payments: Payment[]; people: PersonOption[];
   suppliers: Supplier[]; rates: RateRow[]; me: { id: string; role: Role }; seeAll: boolean; today: string;
   weddingDate: string; destination: string | null; checks: ContractCheck[]; bookings: BookingConfirmation[];
-  preview?: boolean;
+  names?: string | null; preview?: boolean;
 };
 
 
 export function PaymentsView(props: ViewProps) {
-  const { payments, home, today, people, unlocked } = props;
+  const { home, today, people, unlocked } = props;
+  // What's on screen: the server's rows, plus anything just saved here until the refresh brings it.
+  const [payments, setPayments] = useState(props.payments);
+  useEffect(() => setPayments(props.payments), [props.payments]);
+  const [suppliers, setSuppliers] = useState(props.suppliers);
+  useEffect(() => setSuppliers(props.suppliers), [props.suppliers]);
+  const [flash, setFlash] = useState("");
   const router = useRouter();
   const book = useMemo(() => new RateBook(props.rates), [props.rates]);
   const [editing, setEditing] = useState<Payment | "new" | null>(null);
   const [paying, setPaying] = useState<Payment | null>(null);
   const [safely, setSafely] = useState<Payment | null>(null);
   const [scanning, setScanning] = useState<Mode | null>(null);
+  const [source, setSource] = useState<"camera" | "files">("files");
+  const [query, setQuery] = useState("");
   // "Scan a quote or invoice" on the first-open screen lands here with ?scan=1.
   useEffect(() => {
     if (props.seeAll && new URLSearchParams(window.location.search).get("scan") === "1") {
-      if (unlocked) setScanning("scan"); else router.replace(unlockHref(props.weddingId, "scan", props.preview));
+      if (unlocked) { setSource("camera"); setScanning("scan"); } else router.replace(unlockHref(props.weddingId, "scan", props.preview));
     }
   }, [props.seeAll, unlocked, props.weddingId, props.preview, router]);
-  const done = () => { setEditing(null); setPaying(null); setSafely(null); router.refresh(); };
+  const done = (change?: PaymentChange) => {
+    setEditing(null); setPaying(null); setSafely(null);
+    if (change?.saved) {
+      const saved = change.saved;
+      setPayments((ps) => (ps.some((p) => p.id === saved.id) ? ps.map((p) => (p.id === saved.id ? saved : p)) : [...ps, saved]));
+      // A supplier the save just created shows under Your suppliers straight away too.
+      if (saved.supplier_id && !suppliers.some((s) => s.id === saved.supplier_id)) {
+        const name = supplierNameFrom(saved.title);
+        if (name) setSuppliers((ss) => [...ss, { id: saved.supplier_id!, name }]);
+      }
+      setFlash(`Saved: ${saved.title}, ${formatMinor(saved.amount_minor, saved.currency)}${saved.status === "paid" ? ", paid" : saved.due_on ? `, due ${formatShortDate(saved.due_on)}` : ""}.`);
+    } else if (change?.removed) {
+      const gone = payments.find((p) => p.id === change.removed);
+      setPayments((ps) => ps.filter((p) => p.id !== change.removed));
+      setFlash(gone ? `Deleted: ${gone.title}.` : "Deleted.");
+    }
+    router.refresh();
+  };
 
-  const real = payments.filter((p) => !p.is_estimate);
+  const nameOfSupplier = (id: string | null) => suppliers.find((s) => s.id === id)?.name ?? null;
+  const found = searchPayments(payments, query, nameOfSupplier);
+  const searching = query.trim() !== "";
+  const real = found.filter((p) => !p.is_estimate);
   const upcoming = real.filter((p) => p.status === "due").sort((a, b) => (a.due_on ?? "9999").localeCompare(b.due_on ?? "9999"));
-  const planned = payments.filter((p) => p.is_estimate).sort((a, b) => (a.due_on ?? "9999").localeCompare(b.due_on ?? "9999"));
+  const planned = found.filter((p) => p.is_estimate).sort((a, b) => (a.due_on ?? "9999").localeCompare(b.due_on ?? "9999"));
   const paid = real.filter((p) => p.status === "paid").sort((a, b) => (b.paid_on ?? "").localeCompare(a.paid_on ?? ""));
   const protections = props.seeAll
-    ? props.suppliers.map((s) => protectionFor(s, payments, props.checks, props.bookings, props.weddingDate, home, book, today)).filter((s) => s.committed > 0)
+    ? suppliers.map((s) => protectionFor(s, payments, props.checks, props.bookings, props.weddingDate, home, book, today)).filter((s) => s.committed > 0)
     : [];
   const cash = props.seeAll ? cashPlan(payments, props.weddingDate) : null;
-  const supplierOf = (p: Payment) => props.suppliers.find((s) => s.id === p.supplier_id) ?? null;
+  const supplierOf = (p: Payment) => suppliers.find((s) => s.id === p.supplier_id) ?? null;
   const protectionOf = (p: Payment) => protections.find((s) => s.supplier.id === p.supplier_id) ?? null;
   const nameOf = (id: string | null) => (id ? people.find((m) => m.id === id)?.name : null);
 
@@ -71,7 +101,7 @@ export function PaymentsView(props: ViewProps) {
       ? `paid ${p.paid_on ? formatShortDate(p.paid_on) : ""}${p.method ? ` · ${METHOD_LABEL[p.method]}` : ""}`
       : p.due_on ? `due ${formatShortDate(p.due_on)}` : "";
     const payer = nameOf(p.paying_member_id);
-    const detail = [p.category, when, payer ? `${payer} is paying` : null].filter(Boolean).join(", ");
+    const detail = [p.invoice_number ? `Invoice ${p.invoice_number}` : null, p.category, when, payer ? `${payer} is paying` : null].filter(Boolean).join(", ");
     return (
       <PaymentRow key={p.id} title={p.title} detail={detail} status={s?.label} tone={s?.tone}
         amount={formatMinor(p.amount_minor, p.currency)} converted={converted}>
@@ -92,21 +122,24 @@ export function PaymentsView(props: ViewProps) {
   return (
     <>
       <h1 className="tn-title">Payments</h1>
+      <p className={styles.flash} role="status">{flash}</p>
       <RatesNotice />
       <section className={styles.panel}>
         {!props.seeAll ? <p><b>Add each deposit, instalment and balance</b> as its own payment, in the currency the supplier charges.</p> : null}
         {props.seeAll ? (
           <>
-            <p><b>Scan quotes, invoices or receipts.</b> Take a photo or upload PDFs, up to 10 at once. We fill in the payments for you to check.</p>
+            <p><b>Add quotes, invoices or receipts.</b> Upload PDFs or photos, up to 10 at once, or take a photo. We fill in the payments for you to check.</p>
             <div className={styles.buttons}>
               {unlocked ? (
                 <>
-                  <Button size="sm" onClick={() => setScanning("scan")}>Scan a document</Button>
+                  <Button size="sm" onClick={() => { setSource("files"); setScanning("scan"); }}>Upload invoices</Button>
+                  <Button size="sm" variant="secondary" onClick={() => { setSource("camera"); setScanning("scan"); }}>Take a photo</Button>
                   <Button size="sm" variant="secondary" onClick={() => setScanning("contract")}>Check a contract</Button>
                 </>
               ) : (
                 <>
-                  <LockedLink weddingId={props.weddingId} feature="scan" label="Scan a document" size="sm" preview={props.preview} />
+                  <LockedLink weddingId={props.weddingId} feature="scan" label="Upload invoices" size="sm" preview={props.preview} />
+                  <LockedLink weddingId={props.weddingId} feature="scan" label="Take a photo" size="sm" preview={props.preview} />
                   <LockedLink weddingId={props.weddingId} feature="contract" label="Check a contract" size="sm" preview={props.preview} />
                 </>
               )}
@@ -132,10 +165,21 @@ export function PaymentsView(props: ViewProps) {
         </Link>
       ) : null}
 
+      {payments.length ? (
+        <div className={`tn-field ${styles.search}`} role="search">
+          <label className="tn-field-label" htmlFor="pay-search">Find a payment</label>
+          <input id="pay-search" type="search" className="tn-input" value={query} onChange={(e) => setQuery(e.target.value)}
+            placeholder="Invoice number, supplier or payment" autoComplete="off" aria-describedby="pay-search-count" />
+          <span id="pay-search-count" className="tn-small tn-muted" aria-live="polite">
+            {searching ? `${found.length} ${found.length === 1 ? "payment matches" : "payments match"}.` : ""}
+          </span>
+        </div>
+      ) : null}
+
       <section aria-labelledby="up-h">
         <h2 id="up-h" className="tn-heading">Coming up</h2>
-        {upcoming.length ? upcoming.map(row) : <p className={styles.empty}>Nothing to pay yet. Add your next deposit or balance.</p>}
-        {upcoming.some((p) => p.due_on) ? (
+        {upcoming.length ? upcoming.map(row) : <p className={styles.empty}>{searching ? "No payments to come match your search." : "Nothing to pay yet. Add your next deposit or balance."}</p>}
+        {upcoming.some((p) => p.due_on) && !isExample(props.weddingId) ? (
           <a href={`/w/${props.weddingId}/calendar/payments`} className={styles.calLink} download>Add every due date to your calendar (Apple or Outlook)</a>
         ) : null}
       </section>
@@ -150,13 +194,14 @@ export function PaymentsView(props: ViewProps) {
 
       <section aria-labelledby="paid-h">
         <h2 id="paid-h" className="tn-heading">Paid</h2>
-        {paid.length ? paid.map(row) : <p className={styles.empty}>Payments you mark as paid appear here, locked at the rate you paid.</p>}
+        {paid.length ? paid.map(row) : <p className={styles.empty}>{searching ? "No paid payments match your search." : "Payments you mark as paid appear here, locked at the rate you paid."}</p>}
       </section>
 
       <PaymentSheet {...props} book={book} payment={editing} onClose={() => setEditing(null)} onDone={done} />
       {scanning ? (
-        <ScanSheet open mode={scanning} weddingId={props.weddingId} destination={props.destination} today={today}
-          suppliers={props.suppliers} onClose={() => setScanning(null)} onDone={() => { setScanning(null); router.refresh(); }} />
+        <ScanSheet open mode={scanning} weddingId={props.weddingId} destination={props.destination} today={today} source={source}
+          wedding={{ names: props.names ?? null, people: people.filter((m) => m.role !== "planner").map((m) => m.name), destination: props.destination, weddingDate: props.weddingDate }}
+          suppliers={suppliers} onClose={() => setScanning(null)} onDone={() => { setScanning(null); router.refresh(); }} />
       ) : null}
       <PaySafelySheet
         input={safely ? {
@@ -170,7 +215,7 @@ export function PaymentsView(props: ViewProps) {
         onClose={() => setSafely(null)}
         onPaid={() => { const p = safely; setSafely(null); setPaying(p); }}
       />
-      <PaidSheet weddingHome={home} book={book} payment={paying} today={today} onClose={() => setPaying(null)} onDone={done} />
+      <PaidSheet weddingHome={home} book={book} payment={paying} today={today} example={isExample(props.weddingId)} onClose={() => setPaying(null)} onDone={done} />
     </>
   );
 }

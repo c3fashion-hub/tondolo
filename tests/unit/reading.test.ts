@@ -2,12 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CATEGORIES } from "../../src/lib/categories.ts";
 import { CATEGORY_NAMES, CONTRACT_SCHEMA, SCAN_SCHEMA, cleanContract, cleanScan, type ScanResult } from "../../supabase/functions/_shared/reading.ts";
-import { amountToMinor, contractRow, draftsFrom, minorToText, missingTax, readError, taxFields } from "../../src/lib/reading.ts";
+import { amountToMinor, contractRow, draftsFrom, minorToText, missingTax, readError, taxFields, weddingMismatch, type WeddingFacts } from "../../src/lib/reading.ts";
 
 // What the AI should return for the Quinta's invoice in the example wedding (spec: "Scan review").
 const quinta: ScanResult = {
   readable: true, problem: null, document_kind: "invoice", language: "Portuguese",
   supplier: { name: "Quinta do Rio", legal_name: "Quinta do Rio, Lda.", tax_number: "PT500000000", email: null, phone: null, country: "Portugal" },
+  invoice_number: "FT 2026/118", billed_to: { names: "Ade Okafor & Sam Reid", venue: "Quinta do Rio, Porto", event_date: "2027-06-26" },
   currency: "EUR", total: "26000.00",
   tax: { status: "not_included", rate_percent: "23", wording: "IVA não incluído" },
   category: "Venue hire",
@@ -96,4 +97,48 @@ test("the schemas are strict: every field required, nothing extra", () => {
 test("every failure has calm words", () => {
   assert.match(readError("ai_limit"), /add payments by hand/);
   assert.equal(readError("something new"), readError("busy"));
+});
+
+// ---------------------------------------------------------------- invoice numbers and the right wedding
+
+test("the invoice number is kept as printed, without a label in front", () => {
+  const n = (invoice_number: string | null) => cleanScan({ ...quinta, invoice_number }).invoice_number;
+  assert.equal(n("FT 2026/118"), "FT 2026/118");
+  assert.equal(n("INV-2027-014"), "INV-2027-014");
+  assert.equal(n("NOVA-77"), "NOVA-77");
+  assert.equal(n("Invoice no. 0042"), "0042");
+  assert.equal(n("Factura nº 2026/31"), "2026/31");
+  assert.equal(n("No. 512"), "512");
+  assert.equal(n("#A-19"), "A-19");
+  assert.equal(n("   "), null);
+  assert.equal(n(null), null);
+  assert.equal(n("x".repeat(80))!.length, 60);
+});
+
+test("who it's billed to is cleaned: real dates only, trimmed text", () => {
+  const b = cleanScan({ ...quinta, billed_to: { names: "  Jade  Mensah & Daniel Clarke ", venue: "", event_date: "2027-02-30" } }).billed_to;
+  assert.deepEqual(b, { names: "Jade Mensah & Daniel Clarke", venue: null, event_date: null });
+});
+
+// The tester's first wedding, and an invoice from their second.
+const mayaLeo: WeddingFacts = { names: "Maya & Leo", people: ["Maya"], destination: "Lisbon", weddingDate: "2027-06-12", suppliers: ["Lisbon Feast Co"] };
+const ivoryLane = { names: "Jade Mensah & Daniel Clarke", venue: "The Willowmere Estate, Kent", event_date: "2027-06-12" };
+
+test("an invoice billed to someone else, for another venue, asks if it's the right wedding", () => {
+  assert.equal(weddingMismatch(ivoryLane, mayaLeo),
+    "This document looks like it's billed to Jade Mensah & Daniel Clarke and for The Willowmere Estate, Kent. This is Maya & Leo's wedding in Lisbon on 12 June 2027. Is it the right wedding?");
+  assert.match(weddingMismatch({ ...ivoryLane, names: null, venue: null, event_date: "2027-08-01" }, mayaLeo)!, /for an event on 1 August 2027/);
+});
+
+test("an invoice for this wedding, or one that leaves details out, isn't questioned", () => {
+  const jadeDaniel: WeddingFacts = { names: "Jade & Daniel", people: ["Jade"], destination: "The Willowmere Estate, Kent, England", weddingDate: "2027-06-12", suppliers: [] };
+  assert.equal(weddingMismatch(ivoryLane, jadeDaniel), null);
+  assert.equal(weddingMismatch({ names: "Mrs M. Silva", venue: null, event_date: null }, { ...mayaLeo, names: "Maya Silva & Leo Costa" }), null);
+  assert.equal(weddingMismatch({ names: null, venue: null, event_date: null }, mayaLeo), null);
+  // A venue that's one of the wedding's suppliers, or in the destination, is fine.
+  assert.equal(weddingMismatch({ names: "Maya and Leo", venue: "Lisbon Feast Co terrace", event_date: null }, mayaLeo), null);
+  assert.equal(weddingMismatch({ names: "Maya and Leo", venue: "Palácio, Lisboa", event_date: null }, { ...mayaLeo, destination: "Lisboa, Portugal" }), null);
+  // No names on the wedding: names can't be compared, so they're not questioned.
+  assert.equal(weddingMismatch({ names: "Jade Mensah", venue: null, event_date: null }, { ...mayaLeo, names: null, people: [] }), null);
+  assert.equal(weddingMismatch(quinta.billed_to, { names: "Ade & Sam", people: ["Ade", "Sam"], destination: "Porto, Portugal", weddingDate: "2027-06-26", suppliers: ["Quinta do Rio"] }), null);
 });

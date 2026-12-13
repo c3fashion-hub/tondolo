@@ -20,10 +20,18 @@ export default async function OverviewPage({ params }: { params: Promise<{ id: s
   const home = wedding.home_currency;
 
   if (me.role !== "family") {
+    // Reminders the couple set are theirs alone (the database agrees); email choices are each person's own.
+    const [reminders, mine] = await Promise.all([
+      can(me.role).seeNotes
+        ? supabase.from("reminders").select("id, text, due_on, done").eq("wedding_id", id).eq("done", false).gte("due_on", today).order("due_on").limit(20)
+        : Promise.resolve({ data: [] }),
+      supabase.from("members").select("email_reminders").eq("id", me.id).maybeSingle(),
+    ]);
     return (
       <OverviewView weddingId={id} names={wedding.names} destination={wedding.destination} weddingDate={wedding.wedding_date}
         home={home} today={today} payments={payments} budgets={data.budgets} suppliers={data.suppliers}
-        checks={data.checks} bookings={data.bookings} rates={rates} couple={can(me.role).managePeople} unlocked={wedding.unlocked_at !== null} />
+        checks={data.checks} bookings={data.bookings} rates={rates} couple={can(me.role).managePeople} unlocked={wedding.unlocked_at !== null}
+        reminders={(reminders.data ?? []) as { id: string; text: string; due_on: string; done: boolean }[]} emails={mine.data ? !!mine.data.email_reminders : true} />
     );
   }
 

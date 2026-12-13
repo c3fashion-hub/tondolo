@@ -152,12 +152,12 @@ export function SupplierView(props: SupplierViewProps) {
         <ConfirmSheet weddingId={weddingId} supplier={sup} level={s.level} weddingDate={props.weddingDate} place={props.destination ?? ""}
           today={today} price={priceOf(props.payments, props.weddingDate)} preview={props.preview} onClose={() => setSheet(null)} onSent={done} />
       ) : null}
-      <ConfirmedSheet open={sheet === "confirmed"} weddingId={weddingId} supplier={sup} booking={waiting} today={today} onClose={() => setSheet(null)} onDone={done} />
+      <ConfirmedSheet open={sheet === "confirmed"} weddingId={weddingId} preview={props.preview} supplier={sup} booking={waiting} today={today} onClose={() => setSheet(null)} onDone={done} />
       {sheet === "contract" ? (
         <ScanSheet open mode="contract" weddingId={weddingId} destination={props.destination} today={today} suppliers={props.suppliers}
           supplierName={sup.name} onClose={() => setSheet(null)} onDone={done} />
       ) : null}
-      {sheet === "details" ? <SupplierSheet open supplier={sup} onClose={() => setSheet(null)} onDone={done} /> : null}
+      {sheet === "details" ? <SupplierSheet open supplier={sup} preview={props.preview} onClose={() => setSheet(null)} onDone={done} /> : null}
     </>
   );
 }

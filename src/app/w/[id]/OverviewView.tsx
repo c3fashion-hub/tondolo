@@ -9,6 +9,7 @@ import { CATEGORIES } from "@/lib/categories.ts";
 import { healthCheck } from "@/lib/health.ts";
 import { contractGaps, type BookingConfirmation, type ContractCheck, type Supplier } from "@/lib/protection.ts";
 import { VoiceLinks } from "@/components/voice/VoiceLinks";
+import { upcomingReminders } from "@/lib/reminder-list.ts";
 import shell from "./shell.module.css";
 import styles from "@/components/health/health.module.css";
 
@@ -16,6 +17,7 @@ export type OverviewProps = {
   weddingId: string; names: string | null; destination: string | null; weddingDate: string; home: string; today: string;
   payments: Payment[]; budgets: { category: string; amount_minor: number }[]; suppliers: Supplier[];
   checks: ContractCheck[]; bookings: BookingConfirmation[]; rates: RateRow[]; couple: boolean; unlocked?: boolean; preview?: boolean;
+  reminders?: { id: string; text: string; due_on: string; done: boolean }[]; emails?: boolean;
 };
 
 const SOON_DAYS = 14;
@@ -105,6 +107,12 @@ export function OverviewView(props: OverviewProps) {
     )),
   ].slice(0, 4);
 
+  // Reminders coming up: what we'll email about, and the couple's own reminders, in the app too.
+  const coming = upcomingReminders({
+    payments, reminders: props.reminders ?? [], today, emails: props.emails ?? true,
+    supplierName: (id) => props.suppliers.find((s) => s.id === id)?.name ?? null,
+  });
+
   // The one-line summary card for Budget.
   const budget = budgetSummary(payments, props.budgets, home, book, today, CATEGORIES).budget;
   const swing = exposure(payments, home, book, today).swing;
@@ -117,6 +125,18 @@ export function OverviewView(props: OverviewProps) {
       <section aria-labelledby="att-h" className={styles.attention}>
         <h2 id="att-h" className="tn-heading">Needs your attention</h2>
         {rows.length ? rows : <p className="tn-muted" style={{ margin: "8px 0 0" }}>Nothing needs you in the next two weeks.</p>}
+      </section>
+
+      <section aria-labelledby="rem-h" className={styles.attention}>
+        <h2 id="rem-h" className="tn-heading">Reminders coming up</h2>
+        {coming.length ? coming.map((r) => (
+          <PaymentRow key={r.key} title={r.title} detail={r.detail} amount={r.amount ?? ""}
+            status={r.kind === "yours" ? "Your reminder" : undefined} tone="neutral" />
+        )) : <p className="tn-muted" style={{ margin: "8px 0 0" }}>No payments still to pay with a due date. Add a due date to get a reminder.</p>}
+        <p className="tn-small tn-muted" style={{ margin: "8px 0 0" }}>
+          {props.emails === false ? "Email reminders are off. " : "We email 14 days and 3 days before each due date. "}
+          <Link href={`${base}/settings#emails`}>Change email reminders</Link>
+        </p>
       </section>
 
       <Link href={`${base}/budget`} className={`${styles.card} ${styles.summary}`}>

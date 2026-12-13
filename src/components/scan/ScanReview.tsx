@@ -9,16 +9,19 @@ import { AI_NOTICE, draftsFrom, missingTax, taxFields, type Draft, type ScanResu
 import styles from "./scan.module.css";
 
 export type ScanSave = {
-  supplierName: string; currency: string; category: string | null; drafts: Draft[];
+  supplierName: string; invoiceNumber: string; currency: string; category: string | null; drafts: Draft[];
   tax: ReturnType<typeof taxFields>; supplier: ScanResult["supplier"]; kind: ScanResult["document_kind"];
 };
 
 // "Check what we found": everything the AI read, editable, and nothing saved until "Add N payments".
-export function ScanReview({ fileName, result, destination, today, position, onSave, onSkip }: {
-  fileName: string; result: ScanResult; destination: string | null; today: string; position?: string;
+// If the document looks like it's for a different wedding, the couple must say it's theirs first.
+export function ScanReview({ fileName, result, destination, today, position, mismatch, onSave, onSkip }: {
+  fileName: string; result: ScanResult; destination: string | null; today: string; position?: string; mismatch?: string | null;
   onSave: (s: ScanSave) => Promise<string | null>; onSkip: () => void;
 }) {
   const [supplierName, setSupplierName] = useState(result.supplier.name ?? "");
+  const [invoiceNumber, setInvoiceNumber] = useState(result.invoice_number ?? "");
+  const [ours, setOurs] = useState(false);
   const [currency, setCurrency] = useState(result.currency ?? "");
   const [category, setCategory] = useState(result.category ?? "");
   const [drafts, setDrafts] = useState<Draft[]>(() => draftsFrom(result, "", today));
@@ -37,7 +40,8 @@ export function ScanReview({ fileName, result, destination, today, position, onS
     const bad = chosen.find((d) => parseAmountToMinor(d.amount, currency) === null || !d.label.trim());
     if (bad) { setError(`Check the amount and name of "${bad.label || "each payment"}".`); return; }
     setBusy(true);
-    const problem = await onSave({ supplierName: supplierName.trim(), currency, category: category || null, drafts: chosen, tax: taxFields(result), supplier: result.supplier, kind: result.document_kind });
+    if (mismatch && !ours) { setError("Tick the box if this document is for your wedding, or don't add it."); return; }
+    const problem = await onSave({ supplierName: supplierName.trim(), invoiceNumber: invoiceNumber.trim().slice(0, 60), currency, category: category || null, drafts: chosen, tax: taxFields(result), supplier: result.supplier, kind: result.document_kind });
     setBusy(false);
     if (problem) setError(problem);
   }
@@ -49,7 +53,23 @@ export function ScanReview({ fileName, result, destination, today, position, onS
         <span><b>{fileName}</b><span>{[position, result.language ? `In ${result.language}` : null, `${result.payments.length} ${result.payments.length === 1 ? "payment" : "payments"} found`].filter(Boolean).join(" · ")}</span></span>
       </div>
 
-      <TextField label="Supplier" value={supplierName} onChange={(e) => setSupplierName(e.target.value)} autoComplete="off" />
+      {mismatch ? (
+        <section className={styles.warn} aria-labelledby="mismatch-h">
+          <span><StatusChip tone="due">Check the wedding</StatusChip></span>
+          <h3 id="mismatch-h" className={styles.warnTitle}>Is this the right wedding?</h3>
+          <p>{mismatch}</p>
+          <label className={styles.confirm}>
+            <input type="checkbox" checked={ours} onChange={(e) => setOurs(e.target.checked)} />
+            <span>Yes, it&rsquo;s for our wedding</span>
+          </label>
+        </section>
+      ) : null}
+
+      <div className={styles.two}>
+        <TextField label="Supplier" value={supplierName} onChange={(e) => setSupplierName(e.target.value)} autoComplete="off" />
+        <TextField label="Invoice number" value={invoiceNumber} onChange={(e) => setInvoiceNumber(e.target.value)} autoComplete="off" maxLength={60}
+          hint={result.invoice_number ? undefined : "None found"} />
+      </div>
       <div className={styles.two}>
         <div className="tn-field">
           <label className="tn-field-label" htmlFor="sr-cur">Currency</label>
@@ -117,7 +137,7 @@ export function ScanReview({ fileName, result, destination, today, position, onS
 
       <p className={styles.notice}>{AI_NOTICE}</p>
       {error ? <p className="tn-alert" role="alert">{error}</p> : null}
-      <Button block onClick={save} disabled={busy || !chosen.length}>
+      <Button block onClick={save} disabled={busy || !chosen.length || (!!mismatch && !ours)}>
         {busy ? "Saving…" : chosen.length ? `Add ${chosen.length} ${chosen.length === 1 ? "payment" : "payments"}` : "Choose a payment to add"}
       </Button>
       <Button block variant="secondary" onClick={onSkip} disabled={busy}>Don&rsquo;t add these</Button>

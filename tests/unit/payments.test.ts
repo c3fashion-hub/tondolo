@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { RateBook } from "../../src/lib/rates.ts";
-import { totals, budgetSummary, exposure, feesLost, contributions, statusOf, homeValue, type Payment } from "../../src/lib/payments.ts";
+import { totals, budgetSummary, exposure, feesLost, contributions, statusOf, homeValue, budgetOverall, searchPayments, type Payment } from "../../src/lib/payments.ts";
 import { CATEGORIES } from "../../src/lib/categories.ts";
 import { formatMinor } from "../../src/lib/money.ts";
 import { PAYMENTS, RATES, TODAY, BUDGETS, MUM, TUNDE } from "../../src/lib/example/wedding.ts";
@@ -86,4 +86,32 @@ test("status chips use words", () => {
   assert.equal(statusOf(due("2027-05-26"), TODAY), null, "nothing to flag months ahead");
   assert.deepEqual(statusOf(PAYMENTS[0], TODAY), { label: "Paid", tone: "paid" });
   assert.deepEqual(statusOf(PAYMENTS[14], TODAY), { label: "Estimate", tone: "estimate" });
+});
+
+test("the budget headline: the couple's total, what's committed and what's remaining", () => {
+  // The tester's wedding: £30,000 budget, £20,500 committed.
+  assert.deepEqual(budgetOverall(3_000_000, 0, 2_050_000), { budget: 3_000_000, remaining: 950_000, unallocated: null });
+  // Budget lines but no total: the lines are the budget.
+  assert.deepEqual(budgetOverall(null, 2_500_000, 2_050_000), { budget: 2_500_000, remaining: 450_000, unallocated: null });
+  // Both: the total wins, and what isn't in a line yet is shown.
+  assert.deepEqual(budgetOverall(3_000_000, 2_500_000, 3_100_000), { budget: 3_000_000, remaining: -100_000, unallocated: 500_000 });
+  assert.equal(budgetOverall(null, 0, 1000).budget, 0);
+});
+
+test("payments can be found by invoice number, however it's typed", () => {
+  const ps: Payment[] = [
+    { ...PAYMENTS[0], id: "a", title: "Ivory Lane Bridal – balance", invoice_number: "INV-2027-014", supplier_id: null },
+    { ...PAYMENTS[1], id: "b", title: "Crown & Curl – hair", invoice_number: "0042/2026", supplier_id: null },
+    { ...PAYMENTS[2], id: "c", title: "Petal & Stem – flowers", supplier_id: "s-petal" },
+  ];
+  const name = (id: string | null) => (id === "s-petal" ? "Petal & Stem Florals" : null);
+  const ids = (q: string) => searchPayments(ps, q, name).map((p) => p.id);
+  assert.deepEqual(ids("INV-2027-014"), ["a"]);
+  assert.deepEqual(ids("inv 2027 014"), ["a"]);
+  assert.deepEqual(ids("2027014"), ["a"]);
+  assert.deepEqual(ids("0042"), ["b"]);
+  assert.deepEqual(ids("crown"), ["b"]);
+  assert.deepEqual(ids("florals"), ["c"]); // the supplier's name
+  assert.deepEqual(ids("  "), ["a", "b", "c"]);
+  assert.deepEqual(ids("nothing like it"), []);
 });

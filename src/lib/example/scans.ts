@@ -5,6 +5,7 @@ import type { ContractResult, ScanResult } from "../reading.ts";
 export const QUINTA_INVOICE: ScanResult = {
   readable: true, problem: null, document_kind: "invoice", language: "Portuguese",
   supplier: { name: "Quinta do Rio", legal_name: "Quinta do Rio, Lda.", tax_number: null, email: null, phone: null, country: "Portugal" },
+  invoice_number: "FT 2026/118", billed_to: { names: "Ade Okafor & Sam Reid", venue: "Quinta do Rio, Porto", event_date: "2027-06-26" },
   currency: "EUR", total: "26000.00",
   tax: { status: "not_included", rate_percent: "23", wording: "IVA não incluído" },
   category: "Venue hire",
@@ -29,4 +30,16 @@ export const QUINTA_CONTRACT: ContractResult = {
   },
   red_flags: ["The contract doesn't say you get your money back if the venue cancels."],
   tax: { status: "not_included", rate_percent: "23", wording: "acrescidos de IVA" },
+};
+
+// An invoice from a different wedding, like the one the user test uploaded, for the "Is this the
+// right wedding?" check.
+export const OTHER_WEDDING_INVOICE: ScanResult = {
+  readable: true, problem: null, document_kind: "invoice", language: "English",
+  supplier: { name: "Ivory Lane Bridal", legal_name: null, tax_number: null, email: null, phone: null, country: "United Kingdom" },
+  invoice_number: "ILB-2027-031", billed_to: { names: "Jade Mensah & Daniel Clarke", venue: "The Willowmere Estate, Kent", event_date: "2027-06-12" },
+  currency: "GBP", total: "700.00",
+  tax: { status: "included", rate_percent: "20", wording: "VAT included" },
+  category: "Wedding dress and alterations",
+  payments: [{ label: "dress balance", amount: "700.00", due_date: "2026-12-18", status: "due", paid_date: null }],
 };

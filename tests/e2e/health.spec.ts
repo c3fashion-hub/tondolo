@@ -8,7 +8,11 @@ test.use({ baseURL: `http://localhost:${PREVIEW_PORT}` });
 test("Overview shows what needs attention, the score and the budget summary", async ({ page }) => {
   await page.goto("/dev/money?screen=overview");
   await expect(page.getByText("251")).toBeVisible();
-  await expect(page.getByText("Caterer – deposit 30%")).toBeVisible();
+  const attention = page.getByRole("region", { name: "Needs your attention" });
+  await expect(attention.getByText("Caterer – deposit 30%")).toBeVisible();
+  const reminders = page.getByRole("region", { name: "Reminders coming up" });
+  await expect(reminders.getByText("Due Fri 23 Oct. We'll email you within a day, and on Tue 20 Oct.")).toBeVisible();
+  await expect(reminders.getByText("Your reminder, Wed 21 Oct.")).toBeVisible();
   await expect(page.getByText("Due in 5 days")).toBeVisible();
   await expect(page.getByText("£2,890 today")).toBeVisible();
   await expect(page.getByText("£7,000 at risk")).toBeVisible();
@@ -29,7 +33,7 @@ test("the health check lists the four issues in order, then what's going well", 
     "3 costs missing from your budget",
     "DJ and sound – deposit is still an estimate",
   ]);
-  await expect(page.getByText("£2,371 of £9,371 paid is covered")).toBeVisible();
+  await expect(page.getByText("£2,371 of the £9,371 you’ve paid so far is covered")).toBeVisible();
   await expect(page.getByText(/\b(safe|protected)\b/i)).toHaveCount(0);
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
   expect(results.violations).toEqual([]);

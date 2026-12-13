@@ -41,8 +41,39 @@ test("the contract check shows each must-have with its evidence, and can be corr
   await expect(page.getByRole("dialog", { name: "Check a contract" }).getByText("Contract check saved.")).toBeVisible();
 });
 
-test("Payments offers scanning to the couple", async ({ page }) => {
+test("Payments offers uploading and a photo as separate buttons", async ({ page }) => {
   await page.goto("/dev/money");
-  await expect(page.getByRole("button", { name: "Scan a document" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Upload invoices" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Take a photo" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Check a contract" })).toBeVisible();
+});
+
+test("the invoice number is read, kept and can be corrected", async ({ page }) => {
+  await page.goto("/dev/money?screen=scan");
+  const sheet = page.getByRole("dialog", { name: "Check what we found" });
+  await expect(sheet.getByLabel("Invoice number")).toHaveValue("FT 2026/118");
+  await expect(sheet.getByText("Is this the right wedding?")).toHaveCount(0); // billed to Ade & Sam
+});
+
+test("an invoice billed to a different wedding asks before adding it", async ({ page }) => {
+  await page.goto("/dev/money?screen=scan&id=other");
+  const sheet = page.getByRole("dialog", { name: "Check what we found" });
+  await expect(sheet.getByRole("heading", { name: "Is this the right wedding?" })).toBeVisible();
+  await expect(sheet.getByText("This document looks like it's billed to Jade Mensah & Daniel Clarke, for The Willowmere Estate, Kent and for an event on 12 June 2027. This is Ade & Sam's wedding in Porto, Portugal on 26 June 2027. Is it the right wedding?")).toBeVisible();
+  const add = sheet.getByRole("button", { name: "Add 1 payment" });
+  await expect(add).toBeDisabled();
+  expect((await axe(page)).violations).toEqual([]);
+  await sheet.getByRole("checkbox", { name: "Yes, it’s for our wedding" }).check();
+  await add.click();
+  await expect(page.getByRole("dialog", { name: "Scan documents" }).getByText("Added 1 payment.")).toBeVisible();
+});
+
+test("Payments can be searched by invoice number", async ({ page }) => {
+  await page.goto("/dev/money");
+  await page.getByRole("searchbox", { name: "Find a payment" }).fill("caterer");
+  await expect(page.getByText(/^\d+ payments? match/)).toBeVisible();
+  await expect(page.getByText("Caterer – deposit 30%")).toBeVisible();
+  await expect(page.getByText("Venue hire – deposit 30%")).toHaveCount(0);
+  await page.getByRole("searchbox", { name: "Find a payment" }).fill("zzz-no-such-invoice");
+  await expect(page.getByText("No paid payments match your search.")).toBeVisible();
 });

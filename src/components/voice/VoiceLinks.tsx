@@ -20,7 +20,7 @@ export function VoiceLinks({ weddingId, couple, unlocked, preview = false }: { w
   return (
     <section className="tn-stack" aria-label="Briefing and questions" style={{ gap: 10 }}>
       {couple ? (
-        <Link href={preview ? "/dev/money?screen=briefing" : `/w/${weddingId}/briefing`} className={buttonClass({ block: true })}>
+        <Link href={`/w/${weddingId}/briefing`} className={buttonClass({ block: true })}>
           Play this week&rsquo;s briefing
         </Link>
       ) : null}

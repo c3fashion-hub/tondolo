@@ -71,8 +71,10 @@ Deno.serve(async (req) => {
       system: mode === "contract" ? CONTRACT_SYSTEM : SCAN_SYSTEM,
       messages: [{ role: "user", content: [source, { type: "text", text: `${context}\n\n${mode === "contract" ? CONTRACT_PROMPT : SCAN_PROMPT}`.trim() }] }],
     // deno-lint-ignore no-explicit-any
-    } as any);
+    } as any, { signal: req.signal }); // the couple cancelled, or closed the app: stop reading
 
+    // Nobody is waiting for the answer any more, so it doesn't count.
+    if (req.signal.aborted) { await giveBack(); return reply(req, 499, { error: "cancelled" }); }
     if (response.stop_reason !== "end_turn") {
       await giveBack();
       return reply(req, 422, { error: response.stop_reason === "refusal" ? "declined" : "unreadable" });
@@ -85,7 +87,8 @@ Deno.serve(async (req) => {
     const { data: left } = await db.rpc("document_reads_left", { w: doc.wedding_id });
     return reply(req, 200, { mode, result, reads_left: left });
   } catch (e) {
-    await giveBack();
+    await giveBack(); // failed or cancelled on our side: the read is given back
+    if (req.signal.aborted || e instanceof Anthropic.APIUserAbortError) return reply(req, 499, { error: "cancelled" });
     const status = e instanceof Anthropic.RateLimitError ? 503 : 502;
     console.error("read-document failed", e instanceof Anthropic.APIError ? `${e.status} ${e.message}` : String(e));
     return reply(req, status, { error: "busy" });

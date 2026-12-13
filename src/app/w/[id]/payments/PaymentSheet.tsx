@@ -9,14 +9,16 @@ import { CURRENCIES } from "@/lib/currencies.ts";
 import { GROUPS } from "@/lib/categories.ts";
 import { formatMinor, minorToInput, parseAmountToMinor, parsePercentToBp } from "@/lib/money.ts";
 import { supplierNameFrom } from "@/lib/suppliers.ts";
-import { METHOD_LABEL, type Method, type Payment } from "@/lib/payments.ts";
+import { METHOD_LABEL, PAYMENT_COLUMNS, type Method, type Payment } from "@/lib/payments.ts";
 import type { RateBook } from "@/lib/rates.ts";
 import type { ViewProps } from "./PaymentsView";
 import { CalendarLinks } from "@/components/calendar/CalendarLinks";
 import { googlePaymentLink } from "@/lib/calendar.ts";
 import styles from "./payments.module.css";
+import { isExample } from "@/lib/example/mode.ts";
 
-type Props = ViewProps & { book: RateBook; payment: Payment | "new" | null; onClose: () => void; onDone: () => void };
+export type PaymentChange = { saved?: Payment; removed?: string };
+type Props = ViewProps & { book: RateBook; payment: Payment | "new" | null; onClose: () => void; onDone: (change?: PaymentChange) => void };
 type Errors = Partial<Record<"title" | "amount" | "statement" | "fees" | "tax" | "form", string>>;
 
 const METHODS = Object.keys(METHOD_LABEL) as Method[];
@@ -28,7 +30,7 @@ export function saveError(message: string): string {
   return "We couldn't save that just now. Try again.";
 }
 
-export function PaymentSheet({ weddingId, home, people, me, book, today, payment, onClose, onDone }: Props) {
+export function PaymentSheet({ weddingId, home, people, me, book, today, payment, suppliers, onClose, onDone }: Props) {
   const open = payment !== null;
   const existing = payment && payment !== "new" ? payment : null;
   const family = me.role === "family";
@@ -80,9 +82,6 @@ export function PaymentSheet({ weddingId, home, people, me, book, today, payment
     setErrors(next);
     if (Object.keys(next).length || !amountMinor) return;
 
-    setBusy(true);
-    const supabase = supabaseBrowser();
-    const { data: supplierId } = await supabase.rpc("ensure_supplier", { p_wedding: weddingId, p_name: supplierNameFrom(title) });
     const taxChoice = String(f.get("taxIncluded") ?? "");
     const row = {
       title,
@@ -100,25 +99,47 @@ export function PaymentSheet({ weddingId, home, people, me, book, today, payment
       tax_included: taxChoice === "yes" ? true : taxChoice === "no" ? false : null,
       tax_rate_bp: taxBp,
       notes: String(f.get("notes") ?? "").trim() || null,
-      supplier_id: (supplierId as string | null) ?? null,
+      invoice_number: String(f.get("invoiceNumber") ?? "").trim().slice(0, 60) || null,
+      supplier_id: null as string | null,
       is_estimate: false,
     };
+
+    // The example wedding: show the payment on screen as if saved, and send nothing anywhere.
+    if (isExample(weddingId)) {
+      const name = supplierNameFrom(title).toLowerCase();
+      const paidHome = status === "paid" ? (currency === home ? amountMinor : book.convert(amountMinor, currency, home, row.paid_on ?? today)) : null;
+      onDone({ saved: {
+        ...(existing ?? { due_offset_days: null }), ...row, protected: row.protected as Payment["protected"],
+        id: existing?.id ?? `example-${Date.now()}`, supplier_id: suppliers.find((s) => s.name.toLowerCase() === name)?.id ?? existing?.supplier_id ?? null,
+        locked_home_minor: paidHome, locked_home_currency: paidHome !== null ? home : null,
+      } as Payment });
+      return;
+    }
+
+    setBusy(true);
+    const supabase = supabaseBrowser();
+    const { data: supplierId } = await supabase.rpc("ensure_supplier", { p_wedding: weddingId, p_name: supplierNameFrom(title) });
+    row.supplier_id = (supplierId as string | null) ?? null;
+    // Ask for the saved row back, so the list shows it straight away and a write the database
+    // skipped is never taken for saved.
     const result = existing
-      ? await supabase.from("payments").update(row).eq("id", existing.id)
-      : await supabase.from("payments").insert({ ...row, wedding_id: weddingId });
+      ? await supabase.from("payments").update(row).eq("id", existing.id).select(PAYMENT_COLUMNS).maybeSingle()
+      : await supabase.from("payments").insert({ ...row, wedding_id: weddingId }).select(PAYMENT_COLUMNS).maybeSingle();
     setBusy(false);
     if (result.error) { setErrors({ form: saveError(`${result.error.code} ${result.error.message}`) }); return; }
+    if (!result.data) { setErrors({ form: saveError("") }); return; }
     try { localStorage.setItem(LAST_CURRENCY, currency); } catch { /* fine */ }
-    onDone();
+    onDone({ saved: result.data as unknown as Payment });
   }
 
   async function remove() {
     if (!existing) return;
+    if (isExample(weddingId)) { onDone({ removed: existing.id }); return; }
     setBusy(true);
     const { error } = await supabaseBrowser().from("payments").delete().eq("id", existing.id);
     setBusy(false);
     if (error) { setErrors({ form: "We couldn't delete that just now. Try again." }); return; }
-    onDone();
+    onDone({ removed: existing.id });
   }
 
   const title = existing ? (existing.is_estimate ? "Replace with a real quote" : "Edit payment") : "Add payment";
@@ -135,6 +156,8 @@ export function PaymentSheet({ weddingId, home, people, me, book, today, payment
         <form className="tn-stack" onSubmit={save} noValidate key={existing?.id ?? "new"}>
           {existing?.is_estimate ? <p className="tn-note">This is an estimate from your starter budget. Enter the real figure from the quote and it becomes a real payment.</p> : null}
           <TextField label="Who is it for?" name="title" placeholder="e.g. Florist – deposit" defaultValue={existing?.title ?? ""} maxLength={120} error={errors.title} />
+          <TextField label="Invoice number (optional)" name="invoiceNumber" defaultValue={existing?.invoice_number ?? ""} maxLength={60} autoComplete="off"
+            hint="As printed on the invoice, so you can tell a supplier which one you paid." />
           <div className="tn-field">
             <label className="tn-field-label" htmlFor="p-category">Category</label>
             <select id="p-category" name="category" className="tn-input" defaultValue={existing?.category ?? ""}>
