@@ -6,7 +6,7 @@ async function fillValid(page: Page) {
   await page.getByLabel("Where are you getting married?").fill("Porto, Portugal");
   await page.getByLabel("Which currency do you pay from?").selectOption("GBP");
   await page.getByLabel("Your names (optional)").fill("Ade & Sam");
-  await page.getByLabel("Rough total budget (optional)").fill("58,000");
+  await page.getByLabel("Total budget (optional)").fill("58,000");
 }
 
 test("shows the welcome and setup screen as designed", async ({ page }) => {
@@ -16,7 +16,7 @@ test("shows the welcome and setup screen as designed", async ({ page }) => {
   await expect(page.getByText("Take the sour out of wedding money.")).toBeVisible();
   await expect(page.getByRole("heading", { level: 1, name: "Let’s set up your wedding" })).toBeVisible();
   await expect(page.getByText("A few quick questions, then add your first quote or invoice.")).toBeVisible();
-  for (const label of ["Wedding date", "Where are you getting married?", "Which currency do you pay from?", "Your names (optional)", "Rough total budget (optional)"]) {
+  for (const label of ["Wedding date", "Where are you getting married?", "Which currency do you pay from?", "Your names (optional)", "Total budget (optional)"]) {
     await expect(page.getByLabel(label)).toBeVisible();
   }
   await expect(page.getByLabel("Which currency do you pay from?")).toHaveValue("GBP");
@@ -38,7 +38,7 @@ test("asks for what's missing and moves focus to it", async ({ page }) => {
 test("rejects a budget that isn't an amount", async ({ page }) => {
   await page.goto("/");
   await fillValid(page);
-  await page.getByLabel("Rough total budget (optional)").fill("lots");
+  await page.getByLabel("Total budget (optional)").fill("lots");
   await page.getByRole("button", { name: "Start my budget" }).click();
   await expect(page.getByText("Enter an amount, like 40,000, or leave it blank.")).toBeVisible();
   await expect(page).toHaveURL("/");

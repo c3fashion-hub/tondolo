@@ -12,6 +12,7 @@ import {
   type NoteAction, type NoteResult, type NoteRow, type ReminderRow,
 } from "@/lib/notes.ts";
 import { exampleNote } from "@/lib/example/notes.ts";
+import { shiftDates, shiftFor } from "@/lib/example/shift.ts";
 import type { Payment } from "@/lib/payments.ts";
 import type { Supplier } from "@/lib/protection.ts";
 import styles from "@/components/voice/voice.module.css";
@@ -65,7 +66,7 @@ export function NotesView(props: NotesProps) {
     if (!text) { setError("Type or say your note first."); return; }
     setBusy("reading"); setError(""); setSaved(""); setResult(null);
     let r: NoteResult | null = null;
-    if (preview) r = exampleNote(text);
+    if (preview) r = shiftDates(exampleNote(text), shiftFor(today)); // in step with the example's dates
     else {
       const { data, error: err } = await supabaseBrowser().functions.invoke("read-note", { body: { wedding_id: weddingId, words: text } });
       if (err) {

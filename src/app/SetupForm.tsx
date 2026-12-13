@@ -58,7 +58,7 @@ export function SetupForm() {
           <em id="homeCurrency-hint" className="tn-field-hint">All your totals show in this currency.</em>
         </div>
         <TextField label="Your names (optional)" name="names" placeholder="e.g. Ade & Sam" autoComplete="off" maxLength={80} error={errors.names} />
-        <TextField label="Rough total budget (optional)" name="roughBudget" inputMode="decimal" placeholder="e.g. 40,000" autoComplete="off" error={errors.roughBudget} />
+        <TextField label="Total budget (optional)" name="roughBudget" inputMode="decimal" placeholder="e.g. 40,000" autoComplete="off" error={errors.roughBudget} />
         <label className={styles.starter}>
           <input type="checkbox" name="useStarterBudget" defaultChecked />
           <span><b>Start with the standard budget.</b> Every line couples forget, with a payment plan worked out from your date.</span>

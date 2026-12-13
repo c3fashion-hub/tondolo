@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { buttonClass } from "@/components/ui";
 import { PaymentsView } from "@/app/w/[id]/payments/PaymentsView";
 import { BudgetView } from "@/app/w/[id]/budget/BudgetView";
@@ -14,9 +15,9 @@ import { WeddingTabs } from "@/app/w/[id]/WeddingTabs";
 import { RateBook } from "@/lib/rates.ts";
 import { protectionFor } from "@/lib/protection.ts";
 import { EXAMPLE_ID } from "@/lib/example/mode.ts";
-import {
-  BOOKINGS, BUDGETS, CONTRACT_CHECKS, DESTINATION, NOTES, PAYMENTS, PEOPLE, RATES, REMINDERS, SUPPLIERS, TODAY, WEDDING_DATE,
-} from "@/lib/example/wedding.ts";
+import * as EXAMPLE from "@/lib/example/wedding.ts";
+import { exampleShift, shiftDates } from "@/lib/example/shift.ts";
+import { todayIn } from "@/lib/dates.ts";
 import shell from "@/app/w/[id]/shell.module.css";
 
 export const metadata: Metadata = { title: "Example wedding" };
@@ -27,6 +28,11 @@ export const metadata: Metadata = { title: "Example wedding" };
 export default async function ExampleWedding({ params }: { params: Promise<{ screen?: string[] }> }) {
   const { screen = [] } = await params;
   const [page, id] = screen;
+  // Worked out on each visit, so the example always reads as if it were this week (user test).
+  await connection();
+  const {
+    BOOKINGS, BUDGETS, CONTRACT_CHECKS, DESTINATION, NOTES, PAYMENTS, PEOPLE, RATES, REMINDERS, SUPPLIERS, TODAY, WEDDING_DATE,
+  } = shiftDates({ ...EXAMPLE }, exampleShift(todayIn()));
   const common = {
     weddingId: EXAMPLE_ID, home: "GBP", today: TODAY, destination: DESTINATION, weddingDate: WEDDING_DATE,
     payments: PAYMENTS, budgets: BUDGETS, suppliers: SUPPLIERS, checks: CONTRACT_CHECKS, bookings: BOOKINGS, rates: RATES,
