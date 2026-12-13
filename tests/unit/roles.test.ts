@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { can, seatsLeft, firstNameFrom } from "../../src/lib/roles.ts";
+import { can, seatsLeft, firstNameFrom, personLabel } from "../../src/lib/roles.ts";
 import { safeNext } from "../../src/lib/safe-next.ts";
 
 test("matches the roles table in the spec", () => {
@@ -34,4 +34,10 @@ test("only redirects within Tondolo", () => {
   assert.equal(safeNext("//evil.example"), "/home");
   assert.equal(safeNext("/\\evil.example"), "/home");
   assert.equal(safeNext(null), "/home");
+});
+
+test("your own name says (you), but someone with no name is just You", () => {
+  assert.equal(personLabel("Ade", true), "Ade (you)");
+  assert.equal(personLabel("Sam", false), "Sam");
+  assert.equal(personLabel("You", true), "You");
 });
