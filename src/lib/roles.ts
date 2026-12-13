@@ -58,3 +58,9 @@ export function firstNameFrom(names: string | null, email: string): string {
   const local = email.split("@")[0].split(/[._+-]/)[0];
   return local ? local.charAt(0).toUpperCase() + local.slice(1, 60) : "You";
 }
+
+// A name in the list of people, with "(you)" after your own. Someone who gave no name is already
+// called "You" (firstNameFrom), so they don't become "You (you)".
+export function personLabel(name: string, isMe: boolean): string {
+  return isMe && name.trim().toLowerCase() !== "you" ? `${name} (you)` : name;
+}

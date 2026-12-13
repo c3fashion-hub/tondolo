@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, StatusChip } from "@/components/ui";
 import { supabaseBrowser } from "@/lib/supabase/client.ts";
-import { ROLE_LABEL, ROLE_SUMMARY, type Can } from "@/lib/roles.ts";
+import { ROLE_LABEL, ROLE_SUMMARY, personLabel, type Can } from "@/lib/roles.ts";
 import { currency } from "@/lib/currencies.ts";
 import { formatLongDate, formatShortDate } from "@/lib/dates.ts";
 import type { Member, Wedding } from "@/lib/wedding.ts";
@@ -57,7 +57,7 @@ export function Settings({ wedding, me, members, myEmail, rights, checkin, email
               <span className={styles.avatar} aria-hidden="true">{m.display_name.charAt(0).toUpperCase()}</span>
               <span className={styles.who}>
                 {m.status === "invited" ? <span><StatusChip tone="due">Invited</StatusChip></span> : null}
-                <b>{m.display_name}{m.id === me.id ? " (you)" : ""}</b>
+                <b>{personLabel(m.display_name, m.id === me.id)}</b>
                 <span className="tn-small tn-muted">
                   {m.role === "owner" ? "Owner, the account holder" : ROLE_LABEL[m.role]} · {ROLE_SUMMARY[m.role]}
                   {m.status === "invited" && m.invite_expires_at ? ` · invite to ${m.invite_email}, open until ${formatShortDate(m.invite_expires_at.slice(0, 10))}` : ""}
